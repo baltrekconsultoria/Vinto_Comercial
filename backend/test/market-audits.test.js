@@ -32,7 +32,7 @@ test('borradores, permisos, validación, idempotencia e inmutabilidad',async t=>
  await assert.rejects(()=>db.query('UPDATE market_audits SET data=$1 WHERE id=$2',['{}',draft.id]));
  await db.query('UPDATE products SET name=$1 WHERE id=$2',['Nuevo',product]);
  assert.equal((await getAudit(db,a,draft.id)).snapshot.products[0].name,'Producto');
- assert.equal((await listAudits(db,s)).items.length,1);
+ const listing=await listAudits(db,s); assert.equal(listing.items.length,1);assert.equal(listing.items[0].creatorName,'prueba');
 });
 
 test('rutas HTTP exigen sesión, módulo, origen y propiedad', async t => {

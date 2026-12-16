@@ -30,7 +30,7 @@ async function transaction(db, fn) {
  if (typeof db.transaction === 'function') return db.transaction(fn);
  const client=await db.connect(); try { await client.query('BEGIN'); const result=await fn(client); await client.query('COMMIT'); return result; } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }
-const view = row => ({id:row.id, createdBy:row.created_by, status:row.status, version:row.version, data:row.data, createdAt:row.created_at, updatedAt:row.updated_at, submittedAt:row.submitted_at, submittedBy:row.submitted_by, snapshot:row.snapshot});
+const view = row => ({id:row.id, createdBy:row.created_by, creatorName:row.creator_name ?? null, status:row.status, version:row.version, data:row.data, createdAt:row.created_at, updatedAt:row.updated_at, submittedAt:row.submitted_at, submittedBy:row.submitted_by, snapshot:row.snapshot});
 const elevated = actor => ['SUPERVISOR','ADMIN'].includes(actor.role);
 async function load(db,id,lock=false) {
  if (!validId(id)) fail(404,'NOT_FOUND');
@@ -49,7 +49,7 @@ export async function createAudit(db,actor,data) {
 export async function listAudits(db,actor,cursor=null) {
  if(cursor!==null&&!validId(cursor))fail(400,'INVALID_CURSOR');
  if(cursor){const anchor=await db.query('SELECT id FROM market_audits WHERE id=$1 AND ($2::boolean OR created_by=$3)',[cursor,elevated(actor),actor.id]);if(!anchor.rows.length)fail(400,'INVALID_CURSOR');}
- const result=await db.query(`SELECT * FROM market_audits WHERE ($1::boolean OR created_by=$2)
+ const result=await db.query(`SELECT market_audits.*, (SELECT name FROM users WHERE users.id=market_audits.created_by) AS creator_name FROM market_audits WHERE ($1::boolean OR created_by=$2)
  AND ($3::uuid IS NULL OR (created_at,id) < (SELECT created_at,id FROM market_audits WHERE id=$3 AND ($1::boolean OR created_by=$2)))
  ORDER BY created_at DESC,id DESC LIMIT 101`,[elevated(actor),actor.id,cursor]);
  const more=result.rows.length>100;const rows=result.rows.slice(0,100);
