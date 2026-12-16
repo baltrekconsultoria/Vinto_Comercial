@@ -46,9 +46,14 @@ export async function createAudit(db,actor,data) {
  validateData(data); const id=randomUUID();
  const {rows}=await db.query('INSERT INTO market_audits(id,created_by,data) VALUES ($1,$2,$3) RETURNING *',[id,actor.id,JSON.stringify(data)]); return view(rows[0]);
 }
-export async function listAudits(db,actor) {
- const result=await db.query('SELECT * FROM market_audits WHERE ($1::boolean OR created_by=$2) ORDER BY created_at DESC,id DESC LIMIT 100',[elevated(actor),actor.id]);
- return result.rows.map(view);
+export async function listAudits(db,actor,cursor=null) {
+ if(cursor!==null&&!validId(cursor))fail(400,'INVALID_CURSOR');
+ if(cursor){const anchor=await db.query('SELECT id FROM market_audits WHERE id=$1 AND ($2::boolean OR created_by=$3)',[cursor,elevated(actor),actor.id]);if(!anchor.rows.length)fail(400,'INVALID_CURSOR');}
+ const result=await db.query(`SELECT * FROM market_audits WHERE ($1::boolean OR created_by=$2)
+ AND ($3::uuid IS NULL OR (created_at,id) < (SELECT created_at,id FROM market_audits WHERE id=$3 AND ($1::boolean OR created_by=$2)))
+ ORDER BY created_at DESC,id DESC LIMIT 101`,[elevated(actor),actor.id,cursor]);
+ const more=result.rows.length>100;const rows=result.rows.slice(0,100);
+ return {items:rows.map(view),nextCursor:more?rows.at(-1).id:null};
 }
 export async function getAudit(db,actor,id) { const row=await load(db,id); if (!canRead(actor,row)) fail(404,'NOT_FOUND'); return view(row); }
 export async function updateAudit(db,actor,id,version,data) {
