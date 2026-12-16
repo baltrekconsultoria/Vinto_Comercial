@@ -10,7 +10,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "test": "vitest run",
-    "test:integration": "node e2e/http-integration.mjs"
+    "test:integration": "node e2e/http-integration.mjs",
+    "test:market-integration": "node e2e/market-integration.mjs"
   },
   "dependencies": {
     "react": "19.2.0",

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { auth } from './api.js';
 import './styles.css';
+import Market from './Market.jsx';
 
 const modules = [
   { id: 'mercado', number: '01', name: 'Auditoría de Mercado', description: 'Consulta y registro de información de mercado.' },
@@ -49,6 +50,7 @@ function Login({ onAuthenticated }) {
 function Home({ user, onSignedOut, onExpired }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [page, setPage] = useState('home');
   const enabled = modules.filter(module => user.modules.includes(module.id));
   async function logout() {
     setBusy(true); setMessage('');
@@ -59,10 +61,10 @@ function Home({ user, onSignedOut, onExpired }) {
     } finally { setBusy(false); }
   }
   return <div className="app"><header><Brand/><div className="account"><span className="account-name">{user.name}</span><button className="logout" onClick={logout} disabled={busy}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button></div></header>
-    <main className="home"><div className="home-heading"><span className="eyebrow dark">INICIO</span><h1>Hola, {user.name}</h1><p>Estos son los espacios disponibles para tu cuenta.</p></div>
+    <main className="home">{page === 'market' ? <Market user={user} onExit={() => setPage('home')} onExpired={onExpired}/> : <><div className="home-heading"><span className="eyebrow dark">INICIO</span><h1>Hola, {user.name}</h1><p>Estos son los espacios disponibles para tu cuenta.</p></div>
       {message && <p className="error" role="alert">{message}</p>}
       <div className="section-title"><h2>Tus módulos</h2><span>{enabled.length} {enabled.length === 1 ? 'módulo' : 'módulos'}</span></div>
-      {enabled.length ? <div className="cards">{enabled.map(module => <article className="card" key={module.id}><span className="card-number">{module.number}</span><h3>{module.name}</h3><p>{module.description}</p><span className="status">Disponible próximamente</span></article>)}</div> : <div className="empty"><h3>Aún no tienes módulos asignados</h3><p>Contacta al administrador para solicitar acceso.</p></div>}
+      {enabled.length ? <div className="cards">{enabled.map(module => <article className="card" key={module.id}><span className="card-number">{module.number}</span><h3>{module.name}</h3><p>{module.description}</p>{module.id==='mercado' ? <button className="secondary" onClick={()=>setPage('market')}>Ingresar</button> : <span className="status">Disponible próximamente</span>}</article>)}</div> : <div className="empty"><h3>Aún no tienes módulos asignados</h3><p>Contacta al administrador para solicitar acceso.</p></div>}</>}
     </main><footer>VINTO COMERCIAL <span>·</span> Plataforma interna</footer></div>;
 }
 

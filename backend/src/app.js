@@ -4,7 +4,7 @@ import { isAllowed } from './authorization.js';
 import { getMarketCatalogs } from './market-catalogs.js';
 import { createAudit, listAudits, getAudit, updateAudit, submitAudit, MarketError } from './market-audits.js';
 import { listAttachments, getAttachment, addAttachment, deleteAttachment } from './market-attachments.js';
-import { saveCatalog } from './catalog-admin.js';
+import { saveCatalog, listCatalogAdmin } from './catalog-admin.js';
 
 const COOKIE = 'vinto_session';
 function cookieToken(header = '') {
@@ -67,12 +67,14 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
         return reply(res, 200, { catalogs: await getMarketCatalogs(db) });
       }
-      if (/^\/api\/v1\/admin\/catalogs\/[^/]+(?:\/[^/]+)?$/.test(url.pathname) && ['POST','PATCH'].includes(req.method)) {
+      if (/^\/api\/v1\/admin\/catalogs\/[^/]+(?:\/[^/]+)?$/.test(url.pathname) && ['GET','POST','PATCH'].includes(req.method)) {
         const actor=await store.getSession(cookieToken(req.headers.cookie));if(!actor)return reply(res,401,{error:'UNAUTHENTICATED'});
         if(!isAllowed({actor,action:'admin.catalogs'}) || !isAllowed({actor,action:'module.access',module:'mercado'}))return reply(res,403,{error:'FORBIDDEN'});
-        if(req.headers.origin!==origin)return reply(res,403,{error:'ORIGIN_INVALID'});if(!db)return reply(res,503,{error:'UNAVAILABLE'});
-        if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'CONTENT_TYPE'});
+        if(!db)return reply(res,503,{error:'UNAVAILABLE'});
         const parts=url.pathname.split('/');const type=parts[5],id=parts[6];
+        if(req.method==='GET'&&!id)return reply(res,200,{items:await listCatalogAdmin(db,type)});
+        if(req.headers.origin!==origin)return reply(res,403,{error:'ORIGIN_INVALID'});
+        if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'CONTENT_TYPE'});
         if((req.method==='POST'&&id)||(req.method==='PATCH'&&!id))return reply(res,404,{error:'NOT_FOUND'});
         let data;try{data=await readBody(req)}catch{return reply(res,400,{error:'INVALID_REQUEST'})}
         return reply(res,req.method==='POST'?201:200,{item:await saveCatalog(db,actor,type,id,data)});

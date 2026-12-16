@@ -1,0 +1,41 @@
+import {render,screen,waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {beforeEach,expect,test,vi} from 'vitest';
+import Market from './Market.jsx';
+const response=(status,value)=>({ok:status>=200&&status<300,status,json:async()=>value});
+const catalogs={departments:[{id:'d',name:'D'}],provinces:[{id:'p',name:'P',departmentId:'d'}],municipalities:[{id:'m',name:'M',provinceId:'p'}],establishments:[{id:'e',name:'E',kind:'MERCADO',municipalityId:'m'}],manufacturers:[{id:'f',name:'Fabricante'}],lines:[{id:'l',name:'Línea'}],products:[{id:'prod',name:'Producto',manufacturerId:'f',lineId:'l'}]};
+const user={id:'u',name:'Alex',role:'ADMIN',modules:['mercado']};
+beforeEach(()=>{vi.restoreAllMocks();vi.spyOn(window,'confirm').mockReturnValue(true)});
+test('flujo de captura y envío utiliza catálogos y contratos de API',async()=>{
+ let version=1; const audit={id:'audit',createdBy:'u',status:'BORRADOR',version:1,data:{}};
+ vi.spyOn(globalThis,'fetch').mockImplementation(async(url,options={})=>{
+  if(url.endsWith('/catalogs'))return response(200,{catalogs});
+  if(url.endsWith('/audits')&&options.method==='POST'){audit.data=JSON.parse(options.body);return response(201,{audit:{...audit}})}
+  if(url.endsWith('/audits')&&!options.method)return response(200,{items:[]});
+  if(url.endsWith('/attachments'))return response(200,{items:[]});
+  if(url.endsWith('/submit'))return response(200,{audit:{...audit,status:'ENVIADA',version:version+1,snapshot:{establishment:{name:'E'},products:[{name:'Producto'}]}}});
+  if(options.method==='PUT'){audit.data=JSON.parse(options.body);audit.version=++version;return response(200,{audit:{...audit}})}
+  throw Error(`Unexpected ${url}`);
+ });
+ render(<Market user={user} onExit={()=>{}} onExpired={()=>{}}/>);const p=userEvent.setup();
+ await p.click(await screen.findByRole('button',{name:'Nueva auditoría'}));
+ await p.type(screen.getByLabelText('Fecha de auditoría'),'2026-12-14');
+ await p.selectOptions(screen.getByLabelText('Departamento'),'d');await p.selectOptions(screen.getByLabelText('Provincia'),'p');await p.selectOptions(screen.getByLabelText('Municipio'),'m');await p.selectOptions(screen.getByLabelText('Mercado o distribuidor'),'e');
+ await p.click(screen.getByRole('button',{name:/Agregar producto/}));await p.selectOptions(screen.getByLabelText('Fabricante 1'),'f');await p.selectOptions(screen.getByLabelText('Línea 1'),'l');await p.selectOptions(screen.getByLabelText('Producto 1'),'prod');await p.type(screen.getByLabelText('Precio consumidor (Bs)'),'12.50');
+ await p.click(screen.getByRole('button',{name:'Enviar auditoría'}));await screen.findByText(/Enviada · visita/);
+ expect(audit.data.items[0]).toMatchObject({productId:'prod',consumer:'12.50'});expect(audit.data.establishmentId).toBe('e');
+ expect(screen.queryByRole('button',{name:'Enviar auditoría'})).not.toBeInTheDocument();
+});
+test('administrador crea catálogos y no utiliza valores demo',async()=>{
+ let added=false;
+ vi.spyOn(globalThis,'fetch').mockImplementation(async(url,options={})=>{
+  if(url.endsWith('/modules/mercado/catalogs'))return response(200,{catalogs});
+  if(url.endsWith('/audits'))return response(200,{items:[]});
+  if(url.endsWith('/admin/catalogs/departments')&&options.method==='POST'){expect(JSON.parse(options.body)).toEqual({name:'Nueva zona'});added=true;return response(201,{item:{id:'new'}})}
+  if(url.endsWith('/admin/catalogs/departments'))return response(200,{items:added?[{id:'new',name:'Nueva zona',active:true}]:[]});
+  throw Error(`Unexpected ${url}`);
+ });
+ render(<Market user={user} onExit={()=>{}} onExpired={()=>{}}/>);const p=userEvent.setup();await p.click(await screen.findByRole('button',{name:'Administrar catálogos'}));
+ await p.type(await screen.findByLabelText('Nombre'),'Nueva zona');await p.click(screen.getByRole('button',{name:'Crear registro'}));
+ await waitFor(()=>expect(screen.getByText('Nueva zona')).toBeInTheDocument());
+});
