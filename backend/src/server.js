@@ -6,7 +6,7 @@ const { DATABASE_URL, APP_ORIGIN, PORT = '3001', HOST = '127.0.0.1' } = process.
 if (!DATABASE_URL || !APP_ORIGIN) throw new Error('DATABASE_URL y APP_ORIGIN son obligatorios');
 const pool = new pg.Pool({ connectionString: DATABASE_URL });
 await pool.query('SELECT 1');
-const server = await createApp({ store: postgresStore(pool), origin: APP_ORIGIN });
+const server = await createApp({ store: postgresStore(pool), db: pool, origin: APP_ORIGIN });
 server.listen(Number(PORT), HOST, () => process.stdout.write('Servidor Comercial iniciado\n'));
 async function stop() { server.close(async () => { await pool.end(); }); }
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

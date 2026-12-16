@@ -20,3 +20,9 @@ API propuesta: POST `/api/v1/auth/login` recibe JSON `{login,password}`; GET `/a
 - Falta política de recuperación, cambio de contraseña y alta/asignación desde la interfaz. No hay usuarios demo ni secretos.
 - Las políticas de auditorías del incremento anterior no están conectadas a endpoints de auditoría: esos recursos todavía no existen.
 - No aplicar a producción hasta revisar seguridad, respaldo/recuperación y el estado COM-01A. No se realizó ningún despliegue ni cambio en VPS o Monday.
+
+## COM-05A — Catálogos para Auditoría de Mercado
+
+`migrations/002_mercado_catalogs.sql` propone catálogos vacíos de ubicaciones, establecimientos, fabricantes, líneas y productos. No carga datos de Lovable ni Monday. `GET /api/v1/modules/mercado/catalogs` requiere sesión activa y habilitación de Mercado; devuelve únicamente registros activos y relacionados con padres activos. El código comercial es opcional y no se usa para fusionar productos. Ejecute las migraciones 001 y 002 solo en una base de pruebas aislada y autorizada. Los catálogos deben aprobarse antes de cargarse.
+
+Este incremento no registra auditorías, no proporciona administración o importación de catálogos y no conecta todavía el formulario Lovable. Las respuestas completas carecen de paginación y deben dimensionarse o paginarse antes de uso a escala. Pruebas con PGlite no sustituyen pruebas con PostgreSQL real ni autorización de producción.
