@@ -48,3 +48,7 @@ Las comprobaciones de archivos son de tamaño y firma básica, no son un decodif
 ## COM-05E — Paginación de auditorías
 
 `GET /api/v1/modules/mercado/audits` devuelve hasta 100 registros y `nextCursor`; pasar `cursor` para la página siguiente. El cursor es validado dentro del alcance del actor. Esta paginación no implementa aún filtros o indicadores en servidor; un dashboard no debe calcularse solo sobre la primera página. No se integra en este incremento el dashboard original Lovable.
+
+## COM-05F — Autor en consultas
+
+La lista paginada incorpora `creatorName`, procedente del usuario asociado, para identificar al autor en filtros y detalles. El nombre se consulta de la cuenta actual; si cambia no representa un nombre congelado al envío. Las pruebas permanecen en PGlite y hace falta verificación con PostgreSQL real.

@@ -1,0 +1,34 @@
+import {render,screen,within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {beforeEach,expect,test,vi} from 'vitest';
+import OriginalQueries from './OriginalQueries.jsx';
+const user={id:'supervisor',role:'SUPERVISOR'};
+const response=(status,value)=>({ok:status>=200&&status<300,status,json:async()=>value});
+const audit=(id,date,place,price)=>({id,createdBy:'u',creatorName:'Auditor',status:'ENVIADA',submittedAt:`${date}T12:00:00Z`,data:{visitDate:date,items:[{productId:'p',consumer:String(price)}]},snapshot:{establishment:{id:place,kind:'MERCADO',name:place,municipality:'Municipio',province:'Provincia',department:'Departamento'},products:[{id:'p',name:'Producto',manufacturer:'Fabricante',line:'Línea',code:null}]}});
+beforeEach(()=>vi.restoreAllMocks());
+test('dashboard original consume todas las páginas, filtra y consulta detalles',async()=>{
+ const a=audit('a','2026-12-12','Sala A',10),b=audit('b','2026-12-13','Sala B',20),old=audit('c','2026-12-11','Sala A',99);
+ vi.spyOn(globalThis,'fetch').mockImplementation(async url=>{if(url.endsWith('/audits'))return response(200,{items:[a,b],nextCursor:'a'});if(url.endsWith('/audits?cursor=a'))return response(200,{items:[old],nextCursor:null});if(url.endsWith('/attachments'))return response(200,{items:[{id:'file-1',mime:'image/png'}]});throw Error(url)});
+ render(<OriginalQueries user={user} onBack={()=>{}} onExpired={()=>{}}/>);const person=userEvent.setup();
+ await screen.findByRole('heading',{name:'Dashboard'});
+ expect(screen.getByText('Auditorías enviadas')).toBeInTheDocument();
+ expect(screen.getAllByText('3',{selector:'.metric-value'})).toHaveLength(2);
+ expect(screen.getByText('15,00')).toBeInTheDocument();
+ await person.selectOptions(document.getElementById('f-dep'),'Departamento');
+ expect(screen.getAllByText('3',{selector:'.metric-value'})).toHaveLength(2);
+ await person.selectOptions(document.getElementById('f-est'),'Mercado-Sala A');
+ expect(screen.getByText('10,00')).toBeInTheDocument();
+ await person.selectOptions(document.getElementById('f-est'),'');
+ const buttons=screen.getAllByRole('link',{name:/Ver auditorías/});await person.click(buttons[0]);
+ await screen.findByRole('heading',{name:'Consultar auditorías'});
+ const rows=screen.getAllByRole('row');expect(rows.length).toBe(4);
+ await person.click(within(rows[1]).getByRole('link',{name:'Ver detalle'}));
+ await screen.findByRole('heading',{name:'Productos observados'});
+ expect(await screen.findByRole('link',{name:'Descargar fotografía 1'})).toHaveAttribute('href',expect.stringContaining('/attachments/file-1'));
+});
+test('dashboard no presenta resultados si falla una página',async()=>{
+ vi.spyOn(globalThis,'fetch').mockImplementation(async url=>url.endsWith('/audits')?response(200,{items:[audit('a','2026-12-12','A',10)],nextCursor:'a'}):response(500,{}));
+ render(<OriginalQueries user={user} onBack={()=>{}} onExpired={()=>{}}/>);
+ expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar todas');
+ expect(screen.queryByRole('heading',{name:'Dashboard'})).not.toBeInTheDocument();
+});
