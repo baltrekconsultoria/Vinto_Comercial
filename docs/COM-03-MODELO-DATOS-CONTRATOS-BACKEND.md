@@ -1,6 +1,6 @@
 # COM-03 — Modelo de datos y contratos del backend
 
-**Estado:** diseño para revisión; sin implementación ni autorización de despliegue. Fecha: 16/12/2026. Documento privado de trabajo.
+**Estado:** diseño para revisión; sin implementación ni autorización de despliegue. Fecha: 16/12/2026. Documento de trabajo para revisión; repositorio actualmente público.
 
 ## Fuentes y precedencia
 
