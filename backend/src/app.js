@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { verifyPassword, hashPassword } from './password.js';
 import { isAllowed } from './authorization.js';
+import { getMarketCatalogs } from './market-catalogs.js';
 
 const COOKIE = 'vinto_session';
 function cookieToken(header = '') {
@@ -18,7 +19,7 @@ async function readBody(req) {
 }
 
 /** origin es el origen HTTPS exacto configurado; no confiar en cabeceras de proxy. */
-export async function createApp({ store, origin, secureCookies = true, clock = () => Date.now() }) {
+export async function createApp({ store, db, origin, secureCookies = true, clock = () => Date.now() }) {
   if (!store || !origin || new URL(origin).origin !== origin) throw new Error('Configure un origen exacto');
   if (secureCookies && new URL(origin).protocol !== 'https:') throw new Error('Producción requiere HTTPS');
   const dummyHash = await hashPassword('valor-ficticio-de-comparacion');
@@ -55,6 +56,13 @@ export async function createApp({ store, origin, secureCookies = true, clock = (
         if (req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
         await store.revokeSession(cookieToken(req.headers.cookie));
         return reply(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
+      }
+      if (url.pathname === '/api/v1/modules/mercado/catalogs' && req.method === 'GET') {
+        const user = await store.getSession(cookieToken(req.headers.cookie));
+        if (!user) return reply(res, 401, { error: 'UNAUTHENTICATED' });
+        if (!isAllowed({ actor: user, action: 'module.access', module: 'mercado' })) return reply(res, 403, { error: 'FORBIDDEN' });
+        if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
+        return reply(res, 200, { catalogs: await getMarketCatalogs(db) });
       }
       if (url.pathname.startsWith('/api/v1/modules/') && req.method === 'GET') {
         const module = url.pathname.split('/')[4];
