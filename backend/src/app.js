@@ -103,7 +103,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (!isAllowed({ actor, action: 'module.access', module: 'mercado' })) return reply(res, 403, { error: 'FORBIDDEN' });
         if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
         const parts = url.pathname.split('/'); const id = parts[6]; const action = parts[7];
-        if (req.method === 'GET' && !id) return reply(res, 200, { items: await listAudits(db, actor) });
+        if (req.method === 'GET' && !id) return reply(res, 200, await listAudits(db, actor, url.searchParams.get('cursor')));
         if (req.method === 'GET' && id && !action) return reply(res, 200, { audit: await getAudit(db, actor, id) });
         if (['POST','PUT'].includes(req.method) && req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
         if (req.method === 'POST' && !id || req.method === 'PUT' && id && !action) {

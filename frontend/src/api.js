@@ -25,7 +25,7 @@ export const auth = {
 
 export const market = {
   catalogs: () => request('/modules/mercado/catalogs'),
-  list: () => request('/modules/mercado/audits'),
+  list: (cursor = null) => request(`/modules/mercado/audits${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
   get: id => request(`/modules/mercado/audits/${id}`),
   create: data => request('/modules/mercado/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
   update: (id, version, data) => request(`/modules/mercado/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),

@@ -32,7 +32,7 @@ test('borradores, permisos, validación, idempotencia e inmutabilidad',async t=>
  await assert.rejects(()=>db.query('UPDATE market_audits SET data=$1 WHERE id=$2',['{}',draft.id]));
  await db.query('UPDATE products SET name=$1 WHERE id=$2',['Nuevo',product]);
  assert.equal((await getAudit(db,a,draft.id)).snapshot.products[0].name,'Producto');
- assert.equal((await listAudits(db,s)).length,1);
+ assert.equal((await listAudits(db,s)).items.length,1);
 });
 
 test('rutas HTTP exigen sesión, módulo, origen y propiedad', async t => {
@@ -50,4 +50,16 @@ test('rutas HTTP exigen sesión, módulo, origen y propiedad', async t => {
  const put=await fetch(`${url}/${audit.id}`,{method:'PUT',headers:{...headers,'if-match':'1'},body:JSON.stringify({notes:'test'})});assert.equal(put.status,200);
  assert.equal((await fetch(`${url}/${audit.id}/submit`,{method:'POST',headers:{...headers,'if-match':'2','idempotency-key':'0123456789abcdef'}})).status,422);
  assert.equal((await fetch(url,{headers})).status,200);
+});
+
+test('paginación no pierde registros y no acepta cursores ajenos',async t=>{
+ const db=new PGlite();t.after(()=>db.close());for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql'])await db.exec(await readFile(new URL(`../migrations/${f}`,import.meta.url),'utf8'));
+ const owner=randomUUID(),other=randomUUID();for(const uid of [owner,other])await db.query('INSERT INTO users(id,login,name,password_hash,role) VALUES ($1,$2,$3,$4,$5)',[uid,uid,'T','x','OPERADOR']);
+ const a={id:owner,role:'OPERADOR'},b={id:other,role:'OPERADOR'};
+ for(let i=0;i<101;i++)await createAudit(db,a,{});const foreign=await createAudit(db,b,{});
+ const first=await listAudits(db,a);assert.equal(first.items.length,100);assert.ok(first.nextCursor);
+ const second=await listAudits(db,a,first.nextCursor);assert.equal(second.items.length,1);assert.equal(second.nextCursor,null);
+ assert.equal(new Set([...first.items,...second.items].map(x=>x.id)).size,101);
+ await assert.rejects(()=>listAudits(db,a,foreign.id),{status:400});
+ await assert.rejects(()=>listAudits(db,a,'bad'),{status:400});
 });

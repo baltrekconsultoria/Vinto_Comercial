@@ -44,3 +44,7 @@ Las comprobaciones de archivos son de tamaño y firma básica, no son un decodif
 ## COM-05D — Lectura administrativa de catálogos
 
 `GET /api/v1/admin/catalogs/{tipo}` permite listar hasta 1000 registros activos e inactivos para usuarios administradores con acceso a Mercado. Se mantienen las rutas de alta y modificación de COM-05C. No incluye paginación ni importación masiva; no sustituye la aprobación de catálogos iniciales.
+
+## COM-05E — Paginación de auditorías
+
+`GET /api/v1/modules/mercado/audits` devuelve hasta 100 registros y `nextCursor`; pasar `cursor` para la página siguiente. El cursor es validado dentro del alcance del actor. Esta paginación no implementa aún filtros o indicadores en servidor; un dashboard no debe calcularse solo sobre la primera página. No se integra en este incremento el dashboard original Lovable.

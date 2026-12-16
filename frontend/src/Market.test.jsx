@@ -39,3 +39,17 @@ test('administrador crea catálogos y no utiliza valores demo',async()=>{
  await p.type(await screen.findByLabelText('Nombre'),'Nueva zona');await p.click(screen.getByRole('button',{name:'Crear registro'}));
  await waitFor(()=>expect(screen.getByText('Nueva zona')).toBeInTheDocument());
 });
+test('carga la siguiente página de auditorías',async()=>{
+ const first={id:'1',createdBy:'u',status:'BORRADOR',data:{visitDate:'2026-12-14',items:[]}};
+ const second={id:'2',createdBy:'u',status:'BORRADOR',data:{visitDate:'2026-12-15',items:[]}};
+ vi.spyOn(globalThis,'fetch').mockImplementation(async url=>{
+  if(url.endsWith('/catalogs'))return response(200,{catalogs});
+  if(url.endsWith('/audits'))return response(200,{items:[first],nextCursor:'page1'});
+  if(url.endsWith('/audits?cursor=page1'))return response(200,{items:[second],nextCursor:null});
+  throw Error(`Unexpected ${url}`);
+ });
+ render(<Market user={user} onExit={()=>{}} onExpired={()=>{}}/>);const p=userEvent.setup();
+ await p.click(await screen.findByRole('button',{name:'Cargar más auditorías'}));
+ expect(await screen.findByText('2026-12-15')).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Cargar más auditorías'})).not.toBeInTheDocument();
+});
