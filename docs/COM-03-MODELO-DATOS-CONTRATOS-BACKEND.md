@@ -16,6 +16,8 @@ La plataforma inicia sin auditorías, observaciones, fotos ni estados operativos
 - Los mínimos y máximos de inventario se diferencian por producto y departamento; total menor o igual al mínimo es crítico.
 - Se admiten visitas de días anteriores; el servidor registra separadamente autor y fecha real de envío.
 - Solo administrador gestiona productos, establecimientos, cadenas y salas. No se fusionan productos por simple semejanza de código o nombre.
+- Fotografías opcionales en los tres módulos; se mantienen las reglas de envío existentes de Lovable para V1.
+- Cada usuario edita y envía sus propios borradores; supervisor y administrador consultan borradores ajenos en módulos habilitados sin modificarlos. Al retirar acceso se conservan borradores y enviados; cualquier reasignación será explícita y trazable.
 - Cuatro correos diarios quedan para un incremento posterior.
 
 ## Modelo propuesto
@@ -50,14 +52,21 @@ Propuesta dirigida a PostgreSQL: UUID como claves internas; timestamps UTC; fech
 | auditoria | id, módulo, estado BORRADOR/ENVIADA, fecha de visita, establecimiento, ubicación, observaciones, creador, enviado_por, enviado_en, versión. El servidor fija autor y hora reales. Borrador admite campos vacíos; envío exige campos definidos. |
 | linea_auditoria | id, auditoría, producto, orden y snapshot del producto al enviar. Producto único por auditoría en Canal Moderno. |
 | linea_mercado | línea base y precios mayorista, minorista y consumidor opcionales; no inferir el tipo de precio de Monday. |
-| linea_canal | línea base, frentes entero >= 0, precio opcional > 0. Confirmar obligatoriedad de frentes al enviar. |
-| linea_reposicion | línea base, packs en góndola, jabas en almacén, precio opcional y snapshots de divisor, mínimo, máximo, versión de parámetro y regla; resultado congelado cuando sea calculable. |
-| evento_gestion | línea de reposición, secuencia, estado anterior y nuevo, actor, fecha servidor y motivo opcional. Solo inserción; UNIQUE(linea, secuencia). |
+| linea_canal | línea base, frentes entero >= 0, precio opcional > 0; frentes obligatorio al enviar y admite 0. |
+| linea_reposicion | línea base, packs y jabas obligatorios al enviar y no negativos, precio opcional no negativo según Lovable y snapshots de divisor, mínimo, máximo, versión de parámetro y regla; resultado congelado cuando sea calculable. |
+| evento_gestion | línea de reposición, secuencia, estado anterior y nuevo, actor, fecha servidor y motivo; obligatoriedad del motivo pendiente. Solo inserción; UNIQUE(linea, secuencia). |
 | evidencia | auditoría, clave privada de objeto, nombre saneado, tipo validado, tamaño, hash, estado de carga y autor. Solo archivos listos se vinculan al enviar. |
 | evento_admin | actor, acción, entidad, cambios sin secretos y fecha; append-only. |
 | idempotencia | actor, operación, clave, hash de petición, estado, respuesta/referencia y vencimiento; UNIQUE(actor, operación, clave). |
 
 No se copian binarios ni registros históricos de Monday. Los nombres y tipos de campos deben contrastarse con los formularios antes de crear migraciones.
+
+## Captura confirmada para V1
+
+- Mercado: ubicación, tipo de establecimiento, establecimiento y al menos un producto; precios opcionales, mayores que cero si se informan.
+- Canal Moderno: auditor, fecha, ubicación, cadena, sala y al menos un producto; fabricante, línea, producto y frentes obligatorios; precio opcional mayor que cero. El actor real procede de la sesión.
+- Reposición: fecha, responsable, ubicación, cadena, sala y al menos un producto; packs y jabas obligatorios y no negativos; precio opcional no negativo según Lovable. La propuesta anterior de precio mayor que cero no fue aprobada explícitamente.
+- Fotografías opcionales en los tres módulos. Ver [COM-03A](COM-03A-DECISIONES-FUNCIONALES.md).
 
 ## Integridad y concurrencia
 
@@ -65,15 +74,15 @@ No se copian binarios ni registros históricos de Monday. Los nombres y tipos de
 2. Enviar bloquea la cabecera en una transacción; valida actor, módulo, versión, ubicación, detalles y evidencia; congela nombres y parámetros; fija fecha y autor del servidor; marca enviada y crea el estado inicial de gestión si corresponde. Todo se confirma o revierte junto.
 3. Misma clave de idempotencia y contenido devuelve el resultado original; misma clave con contenido diferente devuelve 409. Dos envíos simultáneos no crean duplicados. Duración de idempotencia propuesta: 24 horas, por revisar.
 4. API y restricciones de base impiden actualizar o borrar cabecera, detalles, snapshots y vínculos de evidencia enviados. El estado de gestión tiene eventos separados y no modifica la captura. Los privilegios de administración de base requieren controles operativos adicionales.
-5. El cambio de gestión requiere rol, módulo y versión vigente; se registra en transacción. Estado inicial PENDIENTE, transiciones y necesidad de motivo son propuestas pendientes de confirmación.
-6. Se propone escoger el parámetro vigente en la fecha de visita, con intervalo [desde, hasta). Requiere confirmación para visitas retrospectivas y cambios retroactivos; no tratar esta propuesta como regla aprobada.
+5. El cambio de gestión requiere rol, módulo y versión vigente; se registra en transacción. Estado inicial PENDIENTE; se admiten cambios entre estados, incluidos PENDIENTE a ATENDIDO y ATENDIDO a EN_GESTION. El motivo obligatorio para NO_PROCEDE y CLIENTE_NO_REQUIERE sigue pendiente de confirmación.
+6. Se usa el parámetro vigente en la fecha de visita; el intervalo [desde, hasta) es una propuesta técnica. Los parámetros quedan congelados al enviar y no se recalculan automáticamente. El tratamiento administrativo de cambios retroactivos de vigencia queda pendiente.
 7. Archivos privados: validar tipo/tamaño, autorizar carga y descarga y limpiar temporales huérfanos tras plazo definido. No eliminar evidencia asociada a una captura enviada.
 
 ## Reglas de cálculo
 
-Reposición: con datos completos y divisor positivo, jabas_góndola = packs_góndola / packs_por_jaba; total = jabas_góndola + jabas_almacén. Total <= mínimo: CRÍTICO. Como propuesta de COM-02A, mínimo < total <= punto medio: BAJO; encima: SUFICIENTE. Sin umbrales: SIN_PARÁMETROS; sin cantidad o divisor: SIN_DATOS y total NULL. Rechazar divisores no positivos al configurar. Precedencia de faltantes simultáneos y límites de BAJO/SUFICIENTE requieren validación.
+Reposición: con datos completos y divisor positivo, jabas_góndola = packs_góndola / packs_por_jaba; total = jabas_góndola + jabas_almacén. Total <= mínimo: CRÍTICO. Mínimo < total <= punto medio: BAJO; encima: SUFICIENTE. Si falta mínimo o máximo se permite enviar y se muestra SIN_PARÁMETROS; sin cantidad o divisor: SIN_DATOS y total NULL. Rechazar divisores no positivos al configurar. La precedencia de faltantes simultáneos y la precisión técnica requieren validación.
 
-Canal: última observación enviada por fecha de visita/sala/producto, desempate por fecha de envío e ID; cero cuenta, ausencia no es cero. Participación propia es frentes propios / total; denominador cero produce NULL. Precio: último precio válido por producto y sala en el período y media simple por salas; criterio exacto de orden temporal sujeto a paridad con Lovable.
+Canal: última observación enviada por fecha de visita/sala/producto, desempate por fecha de envío e ID; cero cuenta, ausencia no es cero. Participación propia es frentes propios / total; denominador cero produce NULL. Precio: último precio válido por producto y sala en el período y media simple por salas; se ordena por fecha de visita y, a igualdad, por fecha de envío e ID. Las fórmulas Lovable se validarán con ejemplos antes de implementar paneles; una visita más antigua enviada después no desplaza una más reciente.
 
 Índices propuestos: auditoría por módulo/estado/fecha, creador/módulo/fecha y establecimiento/fecha; línea por auditoría/producto; evento por línea/secuencia; parámetros por producto/departamento/vigencia. Validar planes con datos sintéticos.
 
@@ -87,7 +96,7 @@ Base `/api/v1`, JSON UTF-8. Fechas ISO; decimales como cadenas; paginación por 
 | GET /auth/me; POST /auth/logout | Identidad y permisos efectivos; revocación de sesión. |
 | GET /catalogs/{tipo} | Lectura autenticada según módulo. |
 | POST /catalogs/{tipo}; PATCH /catalogs/{tipo}/{id} | Administrador; control de versión y bitácora. |
-| GET /modules/{modulo}/audits | Propias para operador; supervisor/admin ven envíos de todos los territorios en módulos habilitados. Lectura de borradores ajenos pendiente. |
+| GET /modules/{modulo}/audits | Propias para operador; supervisor/admin ven envíos de todos los territorios en módulos habilitados. Supervisor/admin también consultan borradores ajenos en módulos habilitados; solo el dueño edita y envía. |
 | POST /modules/{modulo}/audits | Crea borrador propio con autor determinado por servidor. |
 | GET /modules/{modulo}/audits/{id} | Verifica acceso a módulo y registro. |
 | PATCH /modules/{modulo}/audits/{id} | Edita borrador propio con If-Match. |
@@ -131,7 +140,7 @@ COM-01A sigue PARTIAL: antes de producción deben revisarse exposición y contro
 | Dos envíos simultáneos y reintento | Un envío; reintento idéntico devuelve resultado; clave reutilizada con otro contenido recibe 409. |
 | Visita de día anterior | Se conservan fecha declarada, autor y hora real del servidor. |
 | Parámetros distintos por departamento | Selección correspondiente y snapshot inalterable después de cambios. |
-| Stock inferior, igual y superior al mínimo | Inferior e igual CRÍTICO; validar fronteras restantes. |
+| Stock inferior, igual y superior al mínimo | Inferior e igual CRÍTICO; superior al mínimo y hasta el punto medio BAJO; encima SUFICIENTE. |
 | Cero, NULL, divisor cero, sin parámetros | Se distinguen cero y ausencia; no se divide por cero ni se inventa clasificación. |
 | Dos capturas del mismo día/sala/producto | Última observación válida con desempate determinista; producto omitido no se vuelve cero. |
 | Precios 10 y 20 en dos salas | Media 15; precio ausente excluido. |
@@ -140,14 +149,21 @@ COM-01A sigue PARTIAL: antes de producción deben revisarse exposición y contro
 | Ubicación inconsistente o producto duplicado en Canal | Rechazo y transacción revertida. |
 | Usuario inactivo o evidencia ajena | Sesión revocada o acceso denegado. |
 | Inicio productivo | Cero registros operativos históricos Monday. |
+| Fotografía omitida | Permite envío válido en los tres módulos. |
+| Visita anterior y cambio de parámetros | Usa los parámetros de fecha de visita; conserva snapshot al cambiar catálogo. |
+| Sin mínimo o máximo | Permite enviar con SIN_PARÁMETROS. |
+| Estados de gestión | Inicia PENDIENTE; permite PENDIENTE a ATENDIDO y ATENDIDO a EN_GESTION con actor y hora. |
+| Borrador de otro usuario | Supervisor y administrador habilitados leen, pero no editan ni envían. |
+| Usuario pierde módulo | Borradores conservados; supervisor/admin habilitados mantienen acceso a envíos. |
+| Visita antigua enviada después | No desplaza observación de visita más reciente en precios. |
 
 ## Pendientes para revisión
 
-1. Campos obligatorios, fotos, relaciones y catálogos iniciales reales por formulario.
-2. Vigencia de parámetros para visitas anteriores y cambios retroactivos; estado inicial, transiciones y motivo de gestión.
-3. Lectura de borradores ajenos, cambios de asignación y acceso a registros previos.
-4. Paridad de fórmulas y fechas de precios con Lovable; precisión y reglas de datos faltantes.
-5. Recuperación de cuentas, retención de datos/evidencias, cuotas y escaneo de archivos.
-6. Resolver PR anteriores y preservar precedencia de COM-02A antes de fusionar documentos. Continuar en incrementos de identidad, migraciones de esquema en entorno aislado, integración por módulo y QA; correos después.
+1. Confirmar obligatoriedad del motivo para NO_PROCEDE y CLIENTE_NO_REQUIERE.
+2. Definir catálogos iniciales, fuentes y responsables de validar equivalencias.
+3. Diseñar reasignación explícita y trazable de borradores y tratamiento de correcciones retroactivas de vigencia sin alterar envíos.
+4. Validar con ejemplos los indicadores Lovable antes de implementar paneles, precisión y datos faltantes.
+5. Precisar recuperación de cuentas, retención de datos/evidencias, cuotas y escaneo de archivos.
+6. Resolver PR anteriores y preservar precedencia de COM-02A antes de fusionar documentos. Correos después.
 
 **Resultado: COM_03=DESIGN_FOR_REVIEW.** No se aplicaron migraciones, se crearon APIs ni se desplegó nada.
