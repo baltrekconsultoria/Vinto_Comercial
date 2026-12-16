@@ -3,6 +3,8 @@ import { verifyPassword, hashPassword } from './password.js';
 import { isAllowed } from './authorization.js';
 import { getMarketCatalogs } from './market-catalogs.js';
 import { createAudit, listAudits, getAudit, updateAudit, submitAudit, MarketError } from './market-audits.js';
+import { listAttachments, getAttachment, addAttachment, deleteAttachment } from './market-attachments.js';
+import { saveCatalog } from './catalog-admin.js';
 
 const COOKIE = 'vinto_session';
 function cookieToken(header = '') {
@@ -64,6 +66,34 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (!isAllowed({ actor: user, action: 'module.access', module: 'mercado' })) return reply(res, 403, { error: 'FORBIDDEN' });
         if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
         return reply(res, 200, { catalogs: await getMarketCatalogs(db) });
+      }
+      if (/^\/api\/v1\/admin\/catalogs\/[^/]+(?:\/[^/]+)?$/.test(url.pathname) && ['POST','PATCH'].includes(req.method)) {
+        const actor=await store.getSession(cookieToken(req.headers.cookie));if(!actor)return reply(res,401,{error:'UNAUTHENTICATED'});
+        if(!isAllowed({actor,action:'admin.catalogs'}) || !isAllowed({actor,action:'module.access',module:'mercado'}))return reply(res,403,{error:'FORBIDDEN'});
+        if(req.headers.origin!==origin)return reply(res,403,{error:'ORIGIN_INVALID'});if(!db)return reply(res,503,{error:'UNAVAILABLE'});
+        if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'CONTENT_TYPE'});
+        const parts=url.pathname.split('/');const type=parts[5],id=parts[6];
+        if((req.method==='POST'&&id)||(req.method==='PATCH'&&!id))return reply(res,404,{error:'NOT_FOUND'});
+        let data;try{data=await readBody(req)}catch{return reply(res,400,{error:'INVALID_REQUEST'})}
+        return reply(res,req.method==='POST'?201:200,{item:await saveCatalog(db,actor,type,id,data)});
+      }
+      if (/^\/api\/v1\/modules\/mercado\/audits\/[^/]+\/attachments(?:\/[^/]+)?$/.test(url.pathname)) {
+        const actor=await store.getSession(cookieToken(req.headers.cookie));
+        if (!actor) return reply(res,401,{error:'UNAUTHENTICATED'});
+        if (!isAllowed({actor,action:'module.access',module:'mercado'})) return reply(res,403,{error:'FORBIDDEN'});
+        if (!db) return reply(res,503,{error:'UNAVAILABLE'});
+        const parts=url.pathname.split('/'); const id=parts[6], fileId=parts[8];
+        if(req.method==='GET' && !fileId) return reply(res,200,{items:await listAttachments(db,actor,id)});
+        if(req.method==='GET' && fileId) {const f=await getAttachment(db,actor,id,fileId);res.writeHead(200,{'Content-Type':f.mime,'Content-Length':f.byte_size,'Content-Disposition':'attachment','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"});return res.end(f.content);}
+        if(['POST','DELETE'].includes(req.method) && req.headers.origin!==origin) return reply(res,403,{error:'ORIGIN_INVALID'});
+        const version=Number(req.headers['if-match']); if(!Number.isSafeInteger(version)||version<1) return reply(res,400,{error:'INVALID_VERSION'});
+        if(req.method==='POST' && !fileId) {
+          const mime=req.headers['content-type']?.split(';')[0].trim().toLowerCase();if(!['image/png','image/jpeg'].includes(mime))return reply(res,415,{error:'INVALID_IMAGE'});
+          const chunks=[];let size=0;for await(const part of req){size+=part.length;if(size>3145728) return reply(res,413,{error:'FILE_SIZE'});chunks.push(part);}
+          return reply(res,201,await addAttachment(db,actor,id,version,Buffer.concat(chunks),mime));
+        }
+        if(req.method==='DELETE' && fileId) return reply(res,200,await deleteAttachment(db,actor,id,fileId,version));
+        return reply(res,404,{error:'NOT_FOUND'});
       }
       if (/^\/api\/v1\/modules\/mercado\/audits(?:\/[^/]+(?:\/submit)?)?$/.test(url.pathname)) {
         const actor = await store.getSession(cookieToken(req.headers.cookie));
