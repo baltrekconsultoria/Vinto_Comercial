@@ -40,3 +40,7 @@ Migraciones 004 y 005 agregan archivos privados y bitácora de cambios de catál
 API de catálogo `POST /api/v1/admin/catalogs/{tipo}` y `PATCH /api/v1/admin/catalogs/{tipo}/{id}` para administrador activo con módulo Mercado; tipos: departments, provinces, municipalities, establishments, manufacturers, lines, products. Se validan referencias, se registran cambios en bitácora y no se fusionan productos por código/nombre. Los catálogos se crean vacíos; no hay importación masiva ni interfaz administrativa aún. No se aplican migraciones automáticamente.
 
 Las comprobaciones de archivos son de tamaño y firma básica, no son un decodificador seguro ni análisis antimalware: se requieren validaciones adicionales antes de producción. Los binarios se almacenan en PostgreSQL comercial y se deben evaluar cuotas, retención, recuperación y capacidad antes del uso real. Falta conectar la UI Lovable, carga masiva, paginación y probar PostgreSQL externo, concurrencia y navegador. Sin migración ni despliegue externo.
+
+## COM-05D — Lectura administrativa de catálogos
+
+`GET /api/v1/admin/catalogs/{tipo}` permite listar hasta 1000 registros activos e inactivos para usuarios administradores con acceso a Mercado. Se mantienen las rutas de alta y modificación de COM-05C. No incluye paginación ni importación masiva; no sustituye la aprobación de catálogos iniciales.

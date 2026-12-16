@@ -22,3 +22,17 @@ export const auth = {
   }),
   logout: () => request('/auth/logout', { method: 'POST' }),
 };
+
+export const market = {
+  catalogs: () => request('/modules/mercado/catalogs'),
+  list: () => request('/modules/mercado/audits'),
+  get: id => request(`/modules/mercado/audits/${id}`),
+  create: data => request('/modules/mercado/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+  update: (id, version, data) => request(`/modules/mercado/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),
+  submit: (id, version, key) => request(`/modules/mercado/audits/${id}/submit`, { method: 'POST', headers: { 'If-Match': String(version), 'Idempotency-Key': key } }),
+  attachments: id => request(`/modules/mercado/audits/${id}/attachments`),
+  upload: (id, version, file) => request(`/modules/mercado/audits/${id}/attachments`, { method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': file.type }, body: file }),
+  removeAttachment: (id, version, fileId) => request(`/modules/mercado/audits/${id}/attachments/${fileId}`, { method: 'DELETE', headers: { 'If-Match': String(version) } }),
+  adminList: type => request(`/admin/catalogs/${type}`),
+  adminSave: (type, id, data) => request(`/admin/catalogs/${type}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+};

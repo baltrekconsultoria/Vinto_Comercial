@@ -33,3 +33,8 @@ export async function saveCatalog(db,actor,type,id,data){
   return after;
  });
 }
+export async function listCatalogAdmin(db,type){
+ const spec=Object.hasOwn(cfg,type)&&cfg[type];if(!spec)fail(404,'NOT_FOUND');
+ const {rows}=await db.query(`SELECT * FROM ${spec.table} ORDER BY name,id LIMIT 1000`);
+ return rows.map(row=>Object.fromEntries([['id',row.id],...Object.entries(spec.fields).map(([key,col])=>[key,row[col]])]));
+}
