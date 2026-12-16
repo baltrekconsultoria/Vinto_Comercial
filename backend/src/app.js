@@ -2,6 +2,7 @@ import http from 'node:http';
 import { verifyPassword, hashPassword } from './password.js';
 import { isAllowed } from './authorization.js';
 import { getMarketCatalogs } from './market-catalogs.js';
+import { createAudit, listAudits, getAudit, updateAudit, submitAudit, MarketError } from './market-audits.js';
 
 const COOKIE = 'vinto_session';
 function cookieToken(header = '') {
@@ -64,6 +65,28 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
         return reply(res, 200, { catalogs: await getMarketCatalogs(db) });
       }
+      if (/^\/api\/v1\/modules\/mercado\/audits(?:\/[^/]+(?:\/submit)?)?$/.test(url.pathname)) {
+        const actor = await store.getSession(cookieToken(req.headers.cookie));
+        if (!actor) return reply(res, 401, { error: 'UNAUTHENTICATED' });
+        if (!isAllowed({ actor, action: 'module.access', module: 'mercado' })) return reply(res, 403, { error: 'FORBIDDEN' });
+        if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
+        const parts = url.pathname.split('/'); const id = parts[6]; const action = parts[7];
+        if (req.method === 'GET' && !id) return reply(res, 200, { items: await listAudits(db, actor) });
+        if (req.method === 'GET' && id && !action) return reply(res, 200, { audit: await getAudit(db, actor, id) });
+        if (['POST','PUT'].includes(req.method) && req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
+        if (req.method === 'POST' && !id || req.method === 'PUT' && id && !action) {
+          if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { error: 'CONTENT_TYPE' });
+          let data; try { data = await readBody(req); } catch { return reply(res, 400, { error: 'INVALID_REQUEST' }); }
+          if (req.method === 'POST') return reply(res, 201, { audit: await createAudit(db, actor, data) });
+          const version = Number(req.headers['if-match']); if (!Number.isSafeInteger(version) || version < 1) return reply(res, 400, { error: 'INVALID_VERSION' });
+          return reply(res, 200, { audit: await updateAudit(db, actor, id, version, data) });
+        }
+        if (req.method === 'POST' && id && action === 'submit') {
+          const version = Number(req.headers['if-match']); if (!Number.isSafeInteger(version) || version < 1) return reply(res, 400, { error: 'INVALID_VERSION' });
+          return reply(res, 200, { audit: await submitAudit(db, actor, id, version, req.headers['idempotency-key']) });
+        }
+        return reply(res, 404, { error: 'NOT_FOUND' });
+      }
       if (url.pathname.startsWith('/api/v1/modules/') && req.method === 'GET') {
         const module = url.pathname.split('/')[4];
         if (url.pathname !== `/api/v1/modules/${module}/access`) return reply(res, 404, { error: 'NOT_FOUND' });
@@ -73,6 +96,6 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         return reply(res, 200, { module, allowed: true });
       }
       return reply(res, 404, { error: 'NOT_FOUND' });
-    } catch { return reply(res, 500, { error: 'INTERNAL_ERROR' }); }
+    } catch (error) { if (error instanceof MarketError) return reply(res, error.status, { error: error.code }); return reply(res, 500, { error: 'INTERNAL_ERROR' }); }
   });
 }
