@@ -37,6 +37,21 @@ export const market = {
   adminSave: (type, id, data) => request(`/admin/catalogs/${type}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
 };
 
+// Canal Moderno usa las mismas rutas que Mercado bajo su propio módulo.
+const base = '/modules/canal_moderno';
+export const canal = {
+  catalogs: () => request(`${base}/catalogs`),
+  list: (cursor = null, filters = {}) => { const query = new URLSearchParams(Object.entries({ ...filters, cursor }).filter(([, v]) => v)).toString(); return request(`${base}/audits${query ? `?${query}` : ''}`); },
+  get: id => request(`${base}/audits/${id}`),
+  create: data => request(`${base}/audits`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+  update: (id, version, data) => request(`${base}/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),
+  submit: (id, version, key) => request(`${base}/audits/${id}/submit`, { method: 'POST', headers: { 'If-Match': String(version), 'Idempotency-Key': key } }),
+  attachments: id => request(`${base}/audits/${id}/attachments`),
+  upload: (id, version, file) => request(`${base}/audits/${id}/attachments`, { method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': file.type }, body: file }),
+  removeAttachment: (id, version, fileId) => request(`${base}/audits/${id}/attachments/${fileId}`, { method: 'DELETE', headers: { 'If-Match': String(version) } }),
+  attachmentUrl: (id, fileId) => `/api/v1${base}/audits/${id}/attachments/${fileId}`,
+};
+
 export const importCatalog = (type, rows, key) => request(`/admin/catalogs/${type}/import`, {method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':key}, body:JSON.stringify({rows})});
 
 const json = (method, body, headers = {}) => ({ method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });

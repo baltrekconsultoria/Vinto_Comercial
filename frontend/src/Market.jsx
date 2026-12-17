@@ -14,6 +14,8 @@ const definitions = {
   establishments: { label: 'Establecimientos', fields: [['name','Nombre'],['municipalityId','Municipio','municipalities'],['kind','Tipo','establishmentKind']] },
   manufacturers: { label: 'Fabricantes', fields: [['name','Nombre'],['kind','Tipo','manufacturerKind']] },
   lines: { label: 'Líneas', fields: [['name','Nombre']] },
+  chains: { label: 'Cadenas', fields: [['name','Nombre']] },
+  stores: { label: 'Salas', fields: [['name','Nombre'],['chainId','Cadena','chains'],['municipalityId','Municipio','municipalities']] },
   products: { label: 'Productos', fields: [['name','Nombre'],['code','Código (opcional)'],['manufacturerId','Fabricante','manufacturers'],['lineId','Línea','lines']] },
 };
 const kinds = { establishmentKind: [{id:'MERCADO',name:'Mercado'},{id:'DISTRIBUIDOR',name:'Distribuidor'}], manufacturerKind: [{id:'PROPIO',name:'Propio'},{id:'COMPETIDOR',name:'Competidor'},{id:'PENDIENTE',name:'Pendiente'}] };
@@ -25,7 +27,8 @@ function Select({label,value,onChange,options,disabled=false}) {
 }
 function inputText(data, key, fn, label, type='text') { return <label className="market-field">{label}<input type={type} value={data[key] || ''} onChange={e=>fn({...data,[key]:e.target.value})}/></label>; }
 
-export function CatalogAdminPanel({onBack,onChanged,initialType="departments",hideTabs=false,kind=null}) {
+const MARKET_TYPES=['departments','provinces','municipalities','establishments','manufacturers','lines','products'];
+export function CatalogAdminPanel({onBack,onChanged,initialType="departments",hideTabs=false,kind=null,types=MARKET_TYPES,backLabel='← Volver a Mercado'}) {
   const [type,setType]=useState(initialType),[rows,setRows]=useState([]),[parents,setParents]=useState({}),[form,setForm]=useState({}),[editing,setEditing]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[filters,setFilters]=useState({}),[importing,setImporting]=useState(false),[showForm,setShowForm]=useState(false);
   const spec=definitions[type];
   const labelValue=(key,value)=>{const field=spec.fields.find(f=>f[0]===key),options=field?.[2];return (kinds[options]||parents[options]||[]).find(x=>x.id===value)?.name ?? String(value ?? '');};
@@ -36,8 +39,8 @@ export function CatalogAdminPanel({onBack,onChanged,initialType="departments",hi
   useEffect(()=>{let live=true;setError('');fetchAll(type).then(([list,related])=>{if(live){setRows(list);setParents(related)}}).catch(e=>{if(live)setError(failure(e))});return()=>{live=false}},[type]);
   async function save(e){e.preventDefault();setBusy(true);setError('');try{const data=kind ? {kind} : {};for(const [key] of spec.fields)if(key!=='kind' && form[key]!==undefined && (form[key]!=='' || key==='code') || key==='kind' && !kind && form[key])data[key]=form[key];await market.adminSave(type,editing,data);setEditing(null);setForm({});setShowForm(false);await load();onChanged()}catch(err){setError(failure(err))}finally{setBusy(false)}}
   async function toggle(row){setBusy(true);setError('');try{await market.adminSave(type,row.id,{active:!row.active});await load();onChanged()}catch(e){setError(failure(e))}finally{setBusy(false)}}
-  return <section>{onBack && <button className="text-button" onClick={onBack}>← Volver a Mercado</button>}<div className="market-heading"><h2>Administración de catálogos</h2><p>Crea o actualiza los catálogos disponibles para las auditorías.</p></div>
-    {!hideTabs && <div className="market-tabs">{Object.entries(definitions).map(([key,value])=><button className={type===key?'selected':''} key={key} onClick={()=>{setType(key);setEditing(null);setForm({})}}>{value.label}</button>)}</div>}
+  return <section>{onBack && <button className="text-button" onClick={onBack}>{backLabel}</button>}<div className="market-heading"><h2>Administración de catálogos</h2><p>Crea o actualiza los catálogos disponibles para las auditorías.</p></div>
+    {!hideTabs && <div className="market-tabs">{Object.entries(definitions).filter(([key])=>types.includes(key)).map(([key,value])=><button className={type===key?'selected':''} key={key} onClick={()=>{setType(key);setEditing(null);setForm({})}}>{value.label}</button>)}</div>}
     {error&&<p className="error" role="alert">{error}</p>}
     <div className="form-actions"><button type="button" className="secondary" onClick={()=>setImporting(!importing)}>Importar Excel/CSV</button><button type="button" className="primary" onClick={()=>{setEditing(null);setForm({});setShowForm(true)}}>+ Nuevo</button></div>{importing && <CatalogImport type={type} spec={spec} kind={kind} existing={rows} onClose={()=>setImporting(false)} onImported={async()=>{await load();onChanged()}}/>}
     {showForm && <div className="market-panel" role="dialog" aria-modal="true" aria-label={editing?'Editar registro':'Nuevo registro'}><h3>{editing?'Editar':'Nuevo'} registro</h3><form onSubmit={save} className="market-grid">{spec.fields.filter(([key])=>!(kind && key==='kind')).map(([key,label,options])=>options ? <Select key={key} label={label} value={form[key]} options={kinds[options] || (parents[options] || []).filter(o=>o.active!==false||o.id===form[key])} onChange={v=>setForm({...form,[key]:v})}/> : <label className="market-field" key={key}>{label}<input value={form[key] || ''} onChange={e=>setForm({...form,[key]:e.target.value})} required={key==='name'} /></label>)}<div className="form-actions"><button className="primary" disabled={busy}>{editing?'Guardar cambios':'Crear registro'}</button><button type="button" className="secondary" onClick={()=>{setEditing(null);setForm({});setShowForm(false)}}>Cancelar</button></div></form></div>}

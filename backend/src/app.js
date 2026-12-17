@@ -2,12 +2,18 @@ import http from 'node:http';
 import { verifyPassword, hashPassword } from './password.js';
 import { isAllowed } from './authorization.js';
 import { getMarketCatalogs } from './market-catalogs.js';
-import { createAudit, listAudits, getAudit, updateAudit, submitAudit, MarketError } from './market-audits.js';
-import { listAttachments, getAttachment, addAttachment, deleteAttachment } from './market-attachments.js';
+import * as marketAudits from './market-audits.js';
+import { MarketError } from './market-audits.js';
+import * as marketFiles from './market-attachments.js';
+import * as canalAudits from './canal-audits.js';
+import * as canalFiles from './canal-attachments.js';
+import { getCanalCatalogs } from './canal-catalogs.js';
 import { saveCatalog, listCatalogAdmin, importCatalog } from './catalog-admin.js';
 import { listUsers, createUser, updateUser, resetPassword, changeOwnPassword } from './user-admin.js';
 
 const COOKIE = 'vinto_session';
+// La administración de catálogos se abre con cualquiera de los módulos de auditoría habilitados.
+const catalogModuleAccess = actor => isAllowed({ actor, action: 'module.access', module: 'mercado' }) || isAllowed({ actor, action: 'module.access', module: 'canal_moderno' });
 function cookieToken(header = '') {
   const matches = header.split(';').map(s => s.trim()).filter(s => s.startsWith(`${COOKIE}=`));
   return matches.length === 1 ? matches[0].slice(COOKIE.length + 1) : '';
@@ -118,16 +124,17 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         const version = Number(req.headers['if-match']); if (!Number.isSafeInteger(version) || version < 1) return reply(res, 400, { error: 'INVALID_VERSION' });
         return reply(res, 200, { user: await updateUser(db, actor, id, version, data) });
       }
-      if (url.pathname === '/api/v1/modules/mercado/catalogs' && req.method === 'GET') {
+      if (/^\/api\/v1\/modules\/(?:mercado|canal_moderno)\/catalogs$/.test(url.pathname) && req.method === 'GET') {
         const user = await store.getSession(cookieToken(req.headers.cookie));
+        const module = url.pathname.split('/')[4];
         if (!user) return reply(res, 401, { error: 'UNAUTHENTICATED' });
-        if (!isAllowed({ actor: user, action: 'module.access', module: 'mercado' })) return reply(res, 403, { error: 'FORBIDDEN' });
+        if (!isAllowed({ actor: user, action: 'module.access', module })) return reply(res, 403, { error: 'FORBIDDEN' });
         if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
-        return reply(res, 200, { catalogs: await getMarketCatalogs(db) });
+        return reply(res, 200, { catalogs: module === 'mercado' ? await getMarketCatalogs(db) : await getCanalCatalogs(db) });
       }
       if (/^\/api\/v1\/admin\/catalogs\/[^/]+\/import$/.test(url.pathname) && req.method==='POST') {
         const actor=await store.getSession(cookieToken(req.headers.cookie));if(!actor)return reply(res,401,{error:'UNAUTHENTICATED'});
-        if(!isAllowed({actor,action:'admin.catalogs'}) || !isAllowed({actor,action:'module.access',module:'mercado'}))return reply(res,403,{error:'FORBIDDEN'});
+        if(!isAllowed({actor,action:'admin.catalogs'}) || !catalogModuleAccess(actor))return reply(res,403,{error:'FORBIDDEN'});
         if(req.headers.origin!==origin)return reply(res,403,{error:'ORIGIN_INVALID'});if(!db)return reply(res,503,{error:'UNAVAILABLE'});
         if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'CONTENT_TYPE'});
         const data=await readBody(req,IMPORT_BODY_LIMIT);
@@ -136,7 +143,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
       }
       if (/^\/api\/v1\/admin\/catalogs\/[^/]+(?:\/[^/]+)?$/.test(url.pathname) && ['GET','POST','PATCH'].includes(req.method)) {
         const actor=await store.getSession(cookieToken(req.headers.cookie));if(!actor)return reply(res,401,{error:'UNAUTHENTICATED'});
-        if(!isAllowed({actor,action:'admin.catalogs'}) || !isAllowed({actor,action:'module.access',module:'mercado'}))return reply(res,403,{error:'FORBIDDEN'});
+        if(!isAllowed({actor,action:'admin.catalogs'}) || !catalogModuleAccess(actor))return reply(res,403,{error:'FORBIDDEN'});
         if(!db)return reply(res,503,{error:'UNAVAILABLE'});
         const parts=url.pathname.split('/');const type=parts[5],id=parts[6];
         if(req.method==='GET'&&!id)return reply(res,200,await listCatalogAdmin(db,type,url.searchParams.get('cursor')));
@@ -146,10 +153,11 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         const data=await readBody(req);
         return reply(res,req.method==='POST'?201:200,{item:await saveCatalog(db,actor,type,id,data)});
       }
-      if (/^\/api\/v1\/modules\/mercado\/audits\/[^/]+\/attachments(?:\/[^/]+)?$/.test(url.pathname)) {
+      if (/^\/api\/v1\/modules\/(?:mercado|canal_moderno)\/audits\/[^/]+\/attachments(?:\/[^/]+)?$/.test(url.pathname)) {
         const actor=await store.getSession(cookieToken(req.headers.cookie));
+        const module=url.pathname.split('/')[4];const { listAttachments, getAttachment, addAttachment, deleteAttachment } = module==='mercado'?marketFiles:canalFiles;
         if (!actor) return reply(res,401,{error:'UNAUTHENTICATED'});
-        if (!isAllowed({actor,action:'module.access',module:'mercado'})) return reply(res,403,{error:'FORBIDDEN'});
+        if (!isAllowed({actor,action:'module.access',module})) return reply(res,403,{error:'FORBIDDEN'});
         if (!db) return reply(res,503,{error:'UNAVAILABLE'});
         const parts=url.pathname.split('/'); const id=parts[6], fileId=parts[8];
         if(req.method==='GET' && !fileId) return reply(res,200,{items:await listAttachments(db,actor,id)});
@@ -163,10 +171,12 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if(req.method==='DELETE' && fileId) return reply(res,200,await deleteAttachment(db,actor,id,fileId,version));
         return reply(res,404,{error:'NOT_FOUND'});
       }
-      if (/^\/api\/v1\/modules\/mercado\/audits(?:\/[^/]+(?:\/submit)?)?$/.test(url.pathname)) {
+      if (/^\/api\/v1\/modules\/(?:mercado|canal_moderno)\/audits(?:\/[^/]+(?:\/submit)?)?$/.test(url.pathname)) {
         const actor = await store.getSession(cookieToken(req.headers.cookie));
+        const module = url.pathname.split('/')[4];
+        const { createAudit, listAudits, getAudit, updateAudit, submitAudit } = module === 'mercado' ? marketAudits : canalAudits;
         if (!actor) return reply(res, 401, { error: 'UNAUTHENTICATED' });
-        if (!isAllowed({ actor, action: 'module.access', module: 'mercado' })) return reply(res, 403, { error: 'FORBIDDEN' });
+        if (!isAllowed({ actor, action: 'module.access', module })) return reply(res, 403, { error: 'FORBIDDEN' });
         if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
         const parts = url.pathname.split('/'); const id = parts[6]; const action = parts[7];
         if (req.method === 'GET' && !id) return reply(res, 200, await listAudits(db, actor, url.searchParams.get('cursor'), Object.fromEntries(['from','to','status','q','order','scope'].map(k => [k, url.searchParams.get(k)]))));
