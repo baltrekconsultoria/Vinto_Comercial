@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { PGlite } from '@electric-sql/pglite';
+import {createTestDb} from '../test-support/db.js';
 import { hashPassword, verifyPassword } from '../src/password.js';
 import { postgresStore } from '../src/store.js';
 import { createApp } from '../src/app.js';
 
 const origin = 'http://localhost:4200';
 test('sesiones persistentes, permisos y revocación sobre PostgreSQL embebido', async t => {
-  const db = new PGlite();
+  const db = await createTestDb();
   await db.exec(await readFile(new URL('../migrations/001_auth.sql', import.meta.url), 'utf8'));
   const id = randomUUID();
   const password = 'clave-de-prueba-segura';
@@ -57,5 +57,7 @@ test('sesiones persistentes, permisos y revocación sobre PostgreSQL embebido', 
   const cookie3 = third.headers.get('set-cookie').split(';')[0];
   await db.query("UPDATE sessions SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE revoked_at IS NULL");
   assert.equal((await fetch(`${base}/api/v1/auth/me`, { headers: { cookie: cookie3 } })).status, 401);
+  // Solo cuentan los fallos: ya hubo uno para esta cuenta; al quinto queda limitada.
+  for (let i = 0; i < 4; i++) assert.equal((await login({ login: 'demo', password: 'mal' })).status, 401);
   assert.equal((await login({ login: 'demo', password })).status, 429);
 });

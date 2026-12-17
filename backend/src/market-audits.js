@@ -16,7 +16,7 @@ export function validateData(data, submitted = false) {
    if (typeof data.visitDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data.visitDate)) fail(422,'INVALID_DATE');
    const d=new Date(`${data.visitDate}T00:00:00Z`); if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0,10)!==data.visitDate) fail(422,'INVALID_DATE');
  }
- if (data.notes != null && (typeof data.notes !== 'string' || data.notes.length > 4000)) fail(422,'INVALID_NOTES');
+ if (data.notes != null && (typeof data.notes !== 'string' || data.notes.length > 4000 || data.notes.includes('\0'))) fail(422,'INVALID_NOTES');
  if (data.items != null && (!Array.isArray(data.items) || data.items.length > 100)) fail(422,'INVALID_ITEMS');
  for (const item of data.items ?? []) {
    if (!object(item) || !allowedKeys(item,['productId','wholesale','retail','consumer'])) fail(422,'INVALID_ITEM');

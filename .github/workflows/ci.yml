@@ -1,0 +1,50 @@
+# Solo verificación: sin secretos, sin despliegue y con permisos de lectura.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Base efímera del propio job, con datos sintéticos.
+        image: postgres:17
+        env:
+          POSTGRES_USER: vinto_test
+          POSTGRES_DB: vinto_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U vinto_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        run: |
+          npm ci --prefix backend
+          npm ci --prefix frontend
+      - name: Backend con PGlite
+        run: npm test --prefix backend
+      - name: Backend con PostgreSQL 17 (incluye concurrencia)
+        run: npm test --prefix backend
+        env:
+          TEST_DATABASE_URL: postgresql://vinto_test@localhost:5432/vinto_test
+      - name: Frontend
+        run: |
+          npm test --prefix frontend
+          npm run build --prefix frontend
+      - name: Integración HTTP con PostgreSQL 17
+        run: |
+          npm run test:integration --prefix frontend
+          npm run test:market-integration --prefix frontend
+        env:
+          TEST_DATABASE_URL: postgresql://vinto_test@localhost:5432/vinto_test

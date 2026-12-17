@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
-import {PGlite} from '@electric-sql/pglite';
+import {createTestDb} from '../test-support/db.js';
 import {importCatalog,saveCatalog} from '../src/catalog-admin.js';
 import {createApp} from '../src/app.js';
 import {postgresStore} from '../src/store.js';
 
-async function setup(){const db=new PGlite();for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql','004_mercado_attachments.sql','005_catalog_admin.sql','006_catalog_import.sql'])await db.exec(await readFile(new URL(`../migrations/${f}`,import.meta.url),'utf8'));return db;}
+async function setup(){const db=await createTestDb();for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql','004_mercado_attachments.sql','005_catalog_admin.sql','006_catalog_import.sql'])await db.exec(await readFile(new URL(`../migrations/${f}`,import.meta.url),'utf8'));return db;}
 test('importación transaccional, idempotente, sin fusiones automáticas',async t=>{
  const db=await setup();t.after(()=>db.close());const id=randomUUID(),actor={id};await db.query('INSERT INTO users(id,login,name,password_hash,role) VALUES ($1,$2,$3,$4,$5)',[id,id,'T','x','ADMIN']);
  const man=await saveCatalog(db,actor,'manufacturers',null,{name:'Marca',kind:'PROPIO'});const line=await saveCatalog(db,actor,'lines',null,{name:'Línea'});

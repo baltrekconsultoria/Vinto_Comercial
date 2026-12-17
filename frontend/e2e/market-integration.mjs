@@ -2,11 +2,11 @@ import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createServer as createVite } from 'vite';
-import { PGlite } from '../../backend/node_modules/@electric-sql/pglite/dist/index.js';
+import { createTestDb } from '../../backend/test-support/db.js';
 import { createApp } from '../../backend/src/app.js';
 import { postgresStore } from '../../backend/src/store.js';
 import { hashPassword } from '../../backend/src/password.js';
-const origin='http://127.0.0.1:4173',db=new PGlite();let backend,vite;
+const origin='http://127.0.0.1:4173',db=await createTestDb();let backend,vite;
 try {
  for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql','004_mercado_attachments.sql','005_catalog_admin.sql','006_catalog_import.sql'])await db.exec(await readFile(new URL(`../../backend/migrations/${f}`,import.meta.url),'utf8'));
  const id=randomUUID();await db.query('INSERT INTO users(id,login,name,password_hash,role) VALUES ($1,$2,$3,$4,$5)',[id,'tester','Prueba',await hashPassword('clave-de-prueba-segura'),'ADMIN']);await db.query('INSERT INTO user_modules(user_id,module) VALUES($1,$2)',[id,'mercado']);

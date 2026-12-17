@@ -9,6 +9,7 @@ import {
   formatDay,
   priceKinds,
   productOf,
+  submittedParts,
   uniqueItems,
 } from "./calculations";
 import { productLabel } from "./catalogs";
@@ -68,7 +69,7 @@ export function AuditDetail() {
     [
       "Enviada",
       audit.submittedAt
-        ? `${formatDay(audit.submittedAt.slice(0, 10))} · ${audit.submittedAt.slice(11)}`
+        ? `${submittedParts(audit.submittedAt).day} · ${submittedParts(audit.submittedAt).time}`
         : "—",
     ],
   ] as const;

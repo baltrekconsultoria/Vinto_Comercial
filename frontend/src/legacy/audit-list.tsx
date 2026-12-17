@@ -8,6 +8,7 @@ import {
   filtersOf,
   formatDay,
   sortAudits,
+  submittedParts,
   uniqueItems,
   type AuditFilters,
 } from "./calculations";
@@ -96,7 +97,7 @@ export function AuditList() {
                       {repeated && audit.submittedAt && (
                         <small className="cell-time">
                           {" "}
-                          · enviada {audit.submittedAt.slice(11)}
+                          · enviada {submittedParts(audit.submittedAt).time}
                         </small>
                       )}
                     </td>
@@ -132,7 +133,7 @@ export function AuditList() {
         )}
       </article>
       <p className="catalog-count">
-        Los borradores no aparecen en esta consulta. Datos de demostración.
+        Los borradores no aparecen en esta consulta.
       </p>
     </>
   );

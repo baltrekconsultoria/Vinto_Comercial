@@ -225,6 +225,12 @@ export function priceComparison(audits: DemoAudit[]): PriceRow[] {
 export const formatAmount = (value: number | null | undefined) =>
   value === null || value === undefined ? "Sin dato" : value.toFixed(2).replace(".", ",");
 export const formatPercent = (value: number) => `${value.toFixed(1).replace(".", ",")} %`;
+const boliviaTime = new Intl.DateTimeFormat("es-BO", { timeZone: "America/La_Paz", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** Fecha y hora de envío en Bolivia a partir del instante UTC guardado por el servidor. */
+export function submittedParts(instant: string) {
+  const parts = Object.fromEntries(boliviaTime.formatToParts(new Date(instant)).map((part) => [part.type, part.value]));
+  return { day: `${parts.day}/${parts.month}/${parts.year}`, time: `${parts.hour}:${parts.minute}` };
+}
 export function formatDay(day: string) {
   const [year, month, date] = day.split("-");
   return `${date}/${month}/${year}`;

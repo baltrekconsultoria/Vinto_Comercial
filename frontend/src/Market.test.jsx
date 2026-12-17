@@ -78,3 +78,24 @@ test('filtro avanzado por fabricante muestra solo productos relacionados',async(
  render(<Market user={user} onExit={()=>{}} onExpired={()=>{}}/>);const p=userEvent.setup();await p.click(await screen.findByRole('button',{name:'Administrar catálogos'}));await p.click(screen.getByRole('tab',{name:'Productos observados'}));
  expect(await screen.findByText('Producto A')).toBeInTheDocument();await p.selectOptions(screen.getByLabelText('Filtrar por Fabricante'),'f1');expect(screen.queryByText('Producto B')).not.toBeInTheDocument();expect(screen.getByText('Producto A')).toBeInTheDocument();
 });
+
+test('una fila con precio y sin producto se conserva en el borrador y bloquea el envío',async()=>{
+ const audit={id:'audit',createdBy:'u',status:'BORRADOR',version:1,data:{}};let saved,submitted=false;
+ vi.spyOn(globalThis,'fetch').mockImplementation(async(url,options={})=>{
+  if(url.endsWith('/catalogs'))return response(200,{catalogs});
+  if(url.endsWith('/audits')&&options.method==='POST'){saved=JSON.parse(options.body);return response(201,{audit:{...audit,data:saved}})}
+  if(url.endsWith('/audits'))return response(200,{items:[]});
+  if(url.endsWith('/attachments'))return response(200,{items:[]});
+  if(url.endsWith('/submit'))submitted=true;
+  throw Error(`Unexpected ${url}`);
+ });
+ render(<Market user={user} onExit={()=>{}} onExpired={()=>{}}/>);const p=userEvent.setup();
+ await p.click(await screen.findByRole('button',{name:'Nueva auditoría'}));
+ await p.type(screen.getByLabelText('Precio consumidor final (Bs)'),'8.50');
+ await p.click(screen.getByRole('button',{name:'Enviar auditoría'}));
+ expect(await screen.findByText('Selecciona el producto en cada fila con precio, o elimina la fila.')).toBeInTheDocument();
+ expect(submitted).toBe(false);expect(saved).toBeUndefined();
+ await p.keyboard('{Escape}');
+ await p.click(screen.getByRole('button',{name:'Guardar borrador'}));await screen.findByText('Borrador guardado');
+ expect(saved.items).toEqual([{productId:'',wholesale:'',retail:'',consumer:'8.50'}]);
+});

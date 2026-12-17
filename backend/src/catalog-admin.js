@@ -15,8 +15,8 @@ async function transaction(db,fn){if(typeof db.transaction==='function')return d
 function validate(spec,data,create){
  if(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).length||Object.keys(data).some(k=>!Object.hasOwn(spec.fields,k)))fail(422,'INVALID_DATA');
  if(create&&(!data.name||Object.keys(spec.parents??{}).some(k=>!data[k])||(spec.kind&&!data.kind)))fail(422,'REQUIRED_FIELDS');
- if(data.name!==undefined&&(typeof data.name!=='string'||!data.name.trim()||data.name.length>200))fail(422,'INVALID_NAME');
- if(data.code!==undefined&&data.code!==null&&(typeof data.code!=='string'||data.code.length>100))fail(422,'INVALID_CODE');
+ if(data.name!==undefined&&(typeof data.name!=='string'||!data.name.trim()||data.name.length>200||data.name.includes('\0')))fail(422,'INVALID_NAME');
+ if(data.code!==undefined&&data.code!==null&&(typeof data.code!=='string'||data.code.length>100||data.code.includes('\0')))fail(422,'INVALID_CODE');
  if(data.active!==undefined&&typeof data.active!=='boolean')fail(422,'INVALID_ACTIVE');
  if(data.kind!==undefined&&!spec.kind?.includes(data.kind))fail(422,'INVALID_KIND');
  for(const k of Object.keys(spec.parents??{}))if(data[k]!==undefined&&(typeof data[k]!=='string'||!uuid.test(data[k])))fail(422,'INVALID_PARENT');

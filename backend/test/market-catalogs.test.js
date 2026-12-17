@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { PGlite } from '@electric-sql/pglite';
+import {createTestDb} from '../test-support/db.js';
 import { getMarketCatalogs } from '../src/market-catalogs.js';
 import { createApp } from '../src/app.js';
 import { postgresStore } from '../src/store.js';
 import { hashPassword } from '../src/password.js';
 
 test('catálogos vacíos y reales, relaciones y acceso al módulo', async t => {
- const db = new PGlite();
+ const db = await createTestDb();
  for (const f of ['001_auth.sql','002_mercado_catalogs.sql']) await db.exec(await readFile(new URL(`../migrations/${f}`, import.meta.url), 'utf8'));
  const empty = await getMarketCatalogs(db);
  assert.deepEqual(empty.products, []); assert.deepEqual(empty.establishments, []);

@@ -313,8 +313,7 @@ export function DashboardView() {
         <span>
           {filters.est
             ? "Último precio disponible de cada producto y tipo de precio en el establecimiento, dentro del período."
-            : "Promedio simple del último precio disponible de cada establecimiento, dentro del período; los establecimientos sin dato no se promedian."}{" "}
-          Datos de demostración.
+            : "Promedio simple del último precio disponible de cada establecimiento, dentro del período; los establecimientos sin dato no se promedian."}
         </span>
       </div>
     </>

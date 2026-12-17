@@ -15,11 +15,28 @@ function reply(res, status, body, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
   res.end(JSON.stringify(body));
 }
-async function readBody(req, maxBytes = 4096) {
+// Al exceder el límite se descarta el resto para poder responder 413; más allá del tope se corta la conexión.
+const DRAIN_LIMIT = 8 * 1024 * 1024;
+async function readBytes(req, maxBytes, tooLarge) {
   let size = 0; const chunks = [];
-  for await (const part of req) { size += part.length; if (size > maxBytes) throw new Error('body'); chunks.push(part); }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  for await (const part of req) {
+    size += part.length;
+    if (size > DRAIN_LIMIT) break;
+    if (size > maxBytes) chunks.length = 0; else chunks.push(part);
+  }
+  if (size > maxBytes) throw new MarketError(413, tooLarge);
+  return Buffer.concat(chunks);
 }
+async function readBody(req, maxBytes = 4096) {
+  const raw = await readBytes(req, maxBytes, 'BODY_TOO_LARGE');
+  try { return JSON.parse(raw.toString('utf8')); } catch { throw new MarketError(400, 'INVALID_REQUEST'); }
+}
+// 100 productos más 4000 caracteres de notas; y 100 filas de importación.
+const AUDIT_BODY_LIMIT = 65536;
+const IMPORT_BODY_LIMIT = 131072;
+const WINDOW_MS = 900000;
+const MAX_ACCOUNT_FAILURES = 5;
+const MAX_IP_FAILURES = 50;
 
 /** origin es el origen HTTPS exacto configurado; no confiar en cabeceras de proxy. */
 export async function createApp({ store, db, origin, secureCookies = true, clock = () => Date.now() }) {
@@ -35,17 +52,21 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
         if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { error: 'CONTENT_TYPE' });
         const now = clock();
-        for (const [key, value] of attempts) if (now - value.start >= 900000) attempts.delete(key);
-        const ip = req.socket.remoteAddress || 'unknown';
-        const attempt = attempts.get(ip) ?? { start: now, count: 0 };
-        if (attempt.count >= 5) return reply(res, 429, { error: 'RATE_LIMIT' });
-        attempt.count++; attempts.set(ip, attempt);
-        let body; try { body = await readBody(req); } catch { return reply(res, 400, { error: 'INVALID_REQUEST' }); }
-        if (!body || typeof body.login !== 'string' || typeof body.password !== 'string' || body.login.length > 200 || Buffer.byteLength(body.password) > 1024) return reply(res, 400, { error: 'INVALID_REQUEST' });
+        for (const [key, value] of attempts) if (now - value.start >= WINDOW_MS) attempts.delete(key);
+        const body = await readBody(req);
+        if (!body || typeof body.login !== 'string' || typeof body.password !== 'string' || body.login.length > 200 || body.login.includes('\0') || Buffer.byteLength(body.password) > 1024) return reply(res, 400, { error: 'INVALID_REQUEST' });
         const login = body.login.trim().toLowerCase();
+        // Detrás de un proxy todas las personas comparten IP: el límite estricto es por cuenta.
+        const ip = req.socket.remoteAddress || 'unknown';
+        const counters = [[`ip ${ip}`, MAX_IP_FAILURES], [`cuenta ${ip} ${login}`, MAX_ACCOUNT_FAILURES]]
+          .map(([key, max]) => ({ key, max, entry: attempts.get(key) ?? { start: now, count: 0 } }));
+        if (counters.some(c => c.entry.count >= c.max)) return reply(res, 429, { error: 'RATE_LIMIT' });
+        // Se cuenta antes de verificar (cubre intentos simultáneos) y se descuenta si acierta.
+        for (const { key, entry } of counters) { entry.count++; attempts.set(key, entry); }
         const user = await store.findUser(login);
         const valid = await verifyPassword(body.password, user?.password_hash || dummyHash);
         if (!user || !valid || !user.active) return reply(res, 401, { error: 'INVALID_CREDENTIALS' });
+        for (const { entry } of counters) entry.count--;
         const old = cookieToken(req.headers.cookie); if (old) await store.revokeSession(old);
         const token = await store.createSession(user.id);
         return reply(res, 200, { ok: true }, { 'Set-Cookie': cookie(token, 43200) });
@@ -72,7 +93,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if(!isAllowed({actor,action:'admin.catalogs'}) || !isAllowed({actor,action:'module.access',module:'mercado'}))return reply(res,403,{error:'FORBIDDEN'});
         if(req.headers.origin!==origin)return reply(res,403,{error:'ORIGIN_INVALID'});if(!db)return reply(res,503,{error:'UNAVAILABLE'});
         if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'CONTENT_TYPE'});
-        let data;try{data=await readBody(req,65536)}catch{return reply(res,400,{error:'INVALID_REQUEST'})}
+        const data=await readBody(req,IMPORT_BODY_LIMIT);
         if(!data || typeof data!=='object' || Array.isArray(data) || Object.keys(data).some(k=>k!=='rows'))return reply(res,422,{error:'INVALID_DATA'});
         return reply(res,200,await importCatalog(db,actor,url.pathname.split('/')[5],data.rows,req.headers['idempotency-key']));
       }
@@ -85,7 +106,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if(req.headers.origin!==origin)return reply(res,403,{error:'ORIGIN_INVALID'});
         if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'CONTENT_TYPE'});
         if((req.method==='POST'&&id)||(req.method==='PATCH'&&!id))return reply(res,404,{error:'NOT_FOUND'});
-        let data;try{data=await readBody(req)}catch{return reply(res,400,{error:'INVALID_REQUEST'})}
+        const data=await readBody(req);
         return reply(res,req.method==='POST'?201:200,{item:await saveCatalog(db,actor,type,id,data)});
       }
       if (/^\/api\/v1\/modules\/mercado\/audits\/[^/]+\/attachments(?:\/[^/]+)?$/.test(url.pathname)) {
@@ -100,8 +121,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         const version=Number(req.headers['if-match']); if(!Number.isSafeInteger(version)||version<1) return reply(res,400,{error:'INVALID_VERSION'});
         if(req.method==='POST' && !fileId) {
           const mime=req.headers['content-type']?.split(';')[0].trim().toLowerCase();if(!['image/png','image/jpeg'].includes(mime))return reply(res,415,{error:'INVALID_IMAGE'});
-          const chunks=[];let size=0;for await(const part of req){size+=part.length;if(size>3145728) return reply(res,413,{error:'FILE_SIZE'});chunks.push(part);}
-          return reply(res,201,await addAttachment(db,actor,id,version,Buffer.concat(chunks),mime));
+          return reply(res,201,await addAttachment(db,actor,id,version,await readBytes(req,3145728,'FILE_SIZE'),mime));
         }
         if(req.method==='DELETE' && fileId) return reply(res,200,await deleteAttachment(db,actor,id,fileId,version));
         return reply(res,404,{error:'NOT_FOUND'});
@@ -117,7 +137,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (['POST','PUT'].includes(req.method) && req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
         if (req.method === 'POST' && !id || req.method === 'PUT' && id && !action) {
           if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { error: 'CONTENT_TYPE' });
-          let data; try { data = await readBody(req); } catch { return reply(res, 400, { error: 'INVALID_REQUEST' }); }
+          const data = await readBody(req, AUDIT_BODY_LIMIT);
           if (req.method === 'POST') return reply(res, 201, { audit: await createAudit(db, actor, data) });
           const version = Number(req.headers['if-match']); if (!Number.isSafeInteger(version) || version < 1) return reply(res, 400, { error: 'INVALID_VERSION' });
           return reply(res, 200, { audit: await updateAudit(db, actor, id, version, data) });
@@ -137,7 +157,12 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         return reply(res, 200, { module, allowed: true });
       }
       return reply(res, 404, { error: 'NOT_FOUND' });
-    } catch (error) { if (error instanceof MarketError) return reply(res, error.status, { error: error.code }); return reply(res, 500, { error: 'INTERNAL_ERROR' }); }
+    } catch (error) {
+      if (error instanceof MarketError) return reply(res, error.status, { error: error.code });
+      // Solo tipo y código: los mensajes del motor pueden incluir datos capturados.
+      process.stderr.write(`Error interno: ${req.method} ${error?.name ?? 'Error'} ${error?.code ?? ''}\n`);
+      return reply(res, 500, { error: 'INTERNAL_ERROR' });
+    }
   });
 }
 

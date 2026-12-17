@@ -16,7 +16,7 @@ API propuesta: POST `/api/v1/auth/login` recibe JSON `{login,password}`; GET `/a
 
 ## Límites y compuertas
 
-- El limitador de acceso es local a cada proceso y usa la IP de conexión, no cabeceras proporcionadas por el cliente. Detrás de un proxy todas las personas podrían compartir un límite. Ajustar un mecanismo distribuido, límites por cuenta y configuración segura del proxy antes de exponer a usuarios.
+- El limitador de acceso es local a cada proceso y solo cuenta intentos fallidos en ventanas de 15 minutos: 5 por cuenta e IP de conexión y 50 por IP. No confía en cabeceras del cliente: detrás de un proxy la IP es común, así que alguien puede bloquear temporalmente una cuenta conocida y el tope por IP es compartido. Antes de exponer a usuarios, definir la IP de confianza del proxy y un mecanismo que sobreviva a reinicios.
 - Falta política de recuperación, cambio de contraseña y alta/asignación desde la interfaz. No hay usuarios demo ni secretos.
 - Las políticas de auditorías del incremento anterior no están conectadas a endpoints de auditoría: esos recursos todavía no existen.
 - No aplicar a producción hasta revisar seguridad, respaldo/recuperación y el estado COM-01A. No se realizó ningún despliegue ni cambio en VPS o Monday.
@@ -29,7 +29,7 @@ Este incremento no registra auditorías, no proporciona administración o import
 
 ## COM-05B — Persistencia de auditorías de Mercado
 
-Migración `003_mercado_audits.sql` crea borradores, envíos y claves de idempotencia, con trigger que impide actualizar o eliminar registros enviados. No se aplica automáticamente. Las rutas `/api/v1/modules/mercado/audits` usan sesión, permiso de módulo y comprobación del origen para cambios; GET lista hasta 100 registros (paginación pendiente), POST crea borrador, GET `/{id}` consulta, PUT `/{id}` reemplaza datos de borrador y POST `/{id}/submit` envía. PUT y envío requieren `If-Match` con versión entera; envío requiere `Idempotency-Key` con 16–100 caracteres alfanuméricos, guion o guion bajo. Un reintento con la misma clave y versión devuelve el envío anterior; otra petición con la misma clave da conflicto. Los borradores de otros usuarios se pueden consultar por supervisor/administrador, pero no editar o enviar.
+Migración `003_mercado_audits.sql` crea borradores, envíos y claves de idempotencia, con trigger que impide actualizar o eliminar registros enviados. No se aplica automáticamente. Las rutas `/api/v1/modules/mercado/audits` usan sesión, permiso de módulo y comprobación del origen para cambios; GET lista por páginas de hasta 100 registros, POST crea borrador, GET `/{id}` consulta, PUT `/{id}` reemplaza datos de borrador y POST `/{id}/submit` envía. PUT y envío requieren `If-Match` con versión entera; envío requiere `Idempotency-Key` con 16–100 caracteres alfanuméricos, guion o guion bajo. Un reintento con la misma clave y versión devuelve el envío anterior; otra petición con la misma clave da conflicto. Los borradores de otros usuarios se pueden consultar por supervisor/administrador, pero no editar o enviar.
 
 Envío valida fecha, jerarquía geográfica, establecimiento y productos activos; guarda instantánea con los nombres de catálogo. Los precios son opcionales y, si se proporcionan, mayores a cero con hasta dos decimales. No se aceptan ni almacenan fotos en este incremento. Falta implementar archivos privados, conciliación de catálogos, paginación, pantalla de Mercado y conexión del prototipo Lovable. Pruebas con PGlite no sustituyen pruebas de concurrencia y migración en PostgreSQL real. No se desplegó ni se aplicaron migraciones en bases externas.
 
@@ -43,7 +43,7 @@ Las comprobaciones de archivos son de tamaño y firma básica, no son un decodif
 
 ## COM-05D — Lectura administrativa de catálogos
 
-`GET /api/v1/admin/catalogs/{tipo}` permite listar hasta 1000 registros activos e inactivos para usuarios administradores con acceso a Mercado. Se mantienen las rutas de alta y modificación de COM-05C. No incluye paginación ni importación masiva; no sustituye la aprobación de catálogos iniciales.
+`GET /api/v1/admin/catalogs/{tipo}` permite listar, por páginas de hasta 200, los registros activos e inactivos para usuarios administradores con acceso a Mercado. Se mantienen las rutas de alta y modificación de COM-05C. No incluye paginación ni importación masiva; no sustituye la aprobación de catálogos iniciales.
 
 ## COM-05E — Paginación de auditorías
 
@@ -57,3 +57,9 @@ La lista paginada incorpora `creatorName`, procedente del usuario asociado, para
 ## COM-05H — Importación de catálogos
 
 La migración `006_catalog_import.sql` registra claves de importación; no se aplica automáticamente. `POST /api/v1/admin/catalogs/{tipo}/import` requiere administrador activo, módulo Mercado, origen permitido y `Idempotency-Key`; acepta `{rows:[...]}` de 1 a 100 filas. La carga crea registros nuevos en una sola transacción, registra eventos y revierte todo si una fila falla. La misma clave y carga devuelve el resultado previo; una clave repetida con datos diferentes devuelve 409. No se fusionan productos ni se importan auditorías de Monday. `GET /api/v1/admin/catalogs/{tipo}` entrega `items` y `nextCursor` para paginación.
+
+## Pruebas y límites de solicitud
+
+`npm test` usa PGlite y omite los casos de concurrencia. Con `TEST_DATABASE_URL` apuntando a un PostgreSQL **desechable**, la misma batería (incluida la concurrencia) se ejecuta allí, con un esquema temporal por caso. Las dos pruebas de integración del frontend aceptan la misma variable. La CI ejecuta ambas modalidades.
+
+Límites del cuerpo: 64 KiB por borrador de auditoría, 128 KiB por lote de importación, 3 MiB por fotografía y 4 KiB en el resto. El exceso responde 413.

@@ -199,7 +199,11 @@ function SectionHeader({ number, title, note }: { number: number; title: string;
 }
 
 /** New audit, or the continuation of `draft`: the same form in both cases. */
-export function AuditForm({ onExit, record, catalogs, user, onSaved }: any) {
+// Una fila con precios pero sin producto es dato capturado: nunca se descarta en silencio.
+const hasData = (item: any) => Boolean(item.productId || item.precio_mayorista_bs || item.precio_minorista_bs || item.precio_consumidor_bs);
+const failureText = (e: any, fallback: string) => e?.status === 409 ? "El registro cambió en otra sesión. Vuelve a la lista y ábrelo de nuevo." : e?.status === 403 ? "No tienes permiso para esta acción." : fallback;
+
+export function AuditForm({ onExit, record, catalogs, user, onSaved, onExpired }: any) {
   const c = buildCatalogs(catalogs);
   const { departments, provincesOf, municipalitiesOf, productsFor } = c;
   const manufacturerOptions = c.manufacturers, lineOptions = c.lines, productCatalog = c.products;
@@ -251,18 +255,19 @@ export function AuditForm({ onExit, record, catalogs, user, onSaved }: any) {
     };
   }
   function payload() {
-    return {visitDate:format(date,"yyyy-MM-dd"),departmentId:department,provinceId:province,municipalityId:municipality,establishmentId:place,notes,items:products.filter(item=>item.productId).map(item=>({productId:item.productId,wholesale:item.precio_mayorista_bs.replace(",","."),retail:item.precio_minorista_bs.replace(",","."),consumer:item.precio_consumidor_bs.replace(",",".")}))};
+    return {visitDate:format(date,"yyyy-MM-dd"),departmentId:department,provinceId:province,municipalityId:municipality,establishmentId:place,notes,items:products.filter(hasData).map(item=>({productId:item.productId??"",wholesale:item.precio_mayorista_bs.replace(",","."),retail:item.precio_minorista_bs.replace(",","."),consumer:item.precio_consumidor_bs.replace(",",".")}))};
   }
   async function persist() { const data=payload(); const response = draftId ? await market.update(draftId,version,data) : await market.create(data);setDraftId(response.audit.id);setVersion(response.audit.version);return response.audit; }
-  async function saveDraft() { setBusy(true);setError("");try {await persist();pending.current=null;onSaved();setNotice({kind:"borrador"});} catch {setError("No se pudo guardar. Revisa los datos e inténtalo nuevamente.");} finally {setBusy(false);} }
+  async function saveDraft() { setBusy(true);setError("");try {await persist();pending.current=null;onSaved();setNotice({kind:"borrador"});} catch (e: any) {if(e?.status===401)onExpired?.();else setError(failureText(e,"No se pudo guardar. Revisa los datos e inténtalo nuevamente."));} finally {setBusy(false);} }
   async function submit() {
     const data=payload();const problems=[];
     if(!department||!province||!municipality||!place)problems.push("Completa la ubicación y el establecimiento.");
     if(!data.items.length)problems.push("Agrega al menos un producto observado.");
+    if(data.items.some((i:any)=>!i.productId))problems.push("Selecciona el producto en cada fila con precio, o elimina la fila.");
     if(products.some((p:any)=>[p.precio_mayorista_bs,p.precio_minorista_bs,p.precio_consumidor_bs].some((v:string)=>v && parsePrice(v)===null)))problems.push("Los precios informados deben ser mayores a cero.");
     if(problems.length){setNotice({kind:"faltantes",list:problems});return;}
     if(!window.confirm("Al enviar no podrás modificar esta auditoría. ¿Deseas continuar?"))return;
-    setBusy(true);setError("");try {const serialized=JSON.stringify(data);let request=pending.current;if(!request||request.serialized!==serialized){const saved=await persist();request={id:saved.id,version:saved.version,key:crypto.randomUUID().replaceAll("-",""),serialized};pending.current=request;}await market.submit(request.id,request.version,request.key);pending.current=null;onSaved();setNotice({kind:"enviada"});} catch {setError("No se pudo enviar. Si ya fue enviada, vuelve a la lista para verificar su estado.");} finally {setBusy(false);}
+    setBusy(true);setError("");try {const serialized=JSON.stringify(data);let request=pending.current;if(!request||request.serialized!==serialized){const saved=await persist();request={id:saved.id,version:saved.version,key:crypto.randomUUID().replaceAll("-",""),serialized};pending.current=request;}await market.submit(request.id,request.version,request.key);pending.current=null;onSaved();setNotice({kind:"enviada"});} catch (e: any) {if(e?.status===401)onExpired?.();else setError(failureText(e,"No se pudo enviar. Si ya fue enviada, vuelve a la lista para verificar su estado."));} finally {setBusy(false);}
   }
   const goToMine = () => onExit();
   function updateProduct(id: number, patch: Partial<ProductEntry>) {

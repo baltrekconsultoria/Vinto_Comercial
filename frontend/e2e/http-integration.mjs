@@ -2,13 +2,13 @@ import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createServer as createVite } from 'vite';
-import { PGlite } from '../../backend/node_modules/@electric-sql/pglite/dist/index.js';
+import { createTestDb } from '../../backend/test-support/db.js';
 import { createApp } from '../../backend/src/app.js';
 import { postgresStore } from '../../backend/src/store.js';
 import { hashPassword } from '../../backend/src/password.js';
 
 const origin = 'http://127.0.0.1:4173';
-const db = new PGlite();
+const db = await createTestDb();
 let backend, vite;
 try {
   await db.exec(await readFile(new URL('../../backend/migrations/001_auth.sql', import.meta.url), 'utf8'));
@@ -30,7 +30,7 @@ try {
   assert.equal((await fetch(`${origin}/api/v1/auth/logout`, { method: 'POST', headers: { cookie, origin } })).status, 200);
   assert.equal((await fetch(`${origin}/api/v1/auth/me`, { headers: { cookie } })).status, 401);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM sessions WHERE revoked_at IS NOT NULL')).rows[0].n, 1);
-  console.log('Integración HTTP PASS: login, permisos y logout con Vite, API y PostgreSQL embebido');
+  console.log('Integración HTTP PASS: login, permisos y logout con Vite, API y base de pruebas');
 } finally {
   if (vite) await vite.close();
   if (backend) await new Promise(resolve => backend.close(resolve));
