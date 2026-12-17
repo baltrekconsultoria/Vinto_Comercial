@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { auth } from './api.js';
 import './styles.css';
 import Market from './Market.jsx';
+import Canal from './canal/Canal.jsx';
 import Users from './Users.jsx';
 import ChangePassword from './ChangePassword.jsx';
 
@@ -65,11 +66,11 @@ function Home({ user, onSignedOut, onExpired, onUserChanged }) {
     } finally { setBusy(false); }
   }
   return <div className="app"><header><Brand/><div className="account"><span className="account-name">{user.name}</span><button className="logout" onClick={() => setPage('password')}>Cambiar contraseña</button><button className="logout" onClick={logout} disabled={busy}>{busy ? 'Cerrando…' : 'Cerrar sesión'}</button></div></header>
-    <main className="home">{page === 'market' ? <Market user={user} onExit={() => setPage('home')} onExpired={onExpired}/> : page === 'password' ? <ChangePassword onBack={() => setPage('home')} onExpired={onExpired}/> : page === 'users' && user.role === 'ADMIN' ? <Users currentUser={user} modules={modules} onBack={() => setPage('home')} onExpired={onExpired} onSelfChanged={reloadUser}/> : <><div className="home-heading"><span className="eyebrow dark">INICIO</span><h1>Hola, {user.name}</h1><p>Estos son los espacios disponibles para tu cuenta.</p></div>
+    <main className="home">{page === 'market' ? <Market user={user} onExit={() => setPage('home')} onExpired={onExpired}/> : page === 'canal' ? <Canal user={user} onExit={() => setPage('home')} onExpired={onExpired}/> : page === 'password' ? <ChangePassword onBack={() => setPage('home')} onExpired={onExpired}/> : page === 'users' && user.role === 'ADMIN' ? <Users currentUser={user} modules={modules} onBack={() => setPage('home')} onExpired={onExpired} onSelfChanged={reloadUser}/> : <><div className="home-heading"><span className="eyebrow dark">INICIO</span><h1>Hola, {user.name}</h1><p>Estos son los espacios disponibles para tu cuenta.</p></div>
       {message && <p className="error" role="alert">{message}</p>}
       {user.role === 'ADMIN' && <div className="form-actions"><button className="secondary" onClick={() => setPage('users')}>Administrar usuarios</button></div>}
       <div className="section-title"><h2>Tus módulos</h2><span>{enabled.length} {enabled.length === 1 ? 'módulo' : 'módulos'}</span></div>
-      {enabled.length ? <div className="cards">{enabled.map(module => <article className="card" key={module.id}><span className="card-number">{module.number}</span><h3>{module.name}</h3><p>{module.description}</p>{module.id==='mercado' ? <button className="secondary" onClick={()=>setPage('market')}>Ingresar</button> : <span className="status">Disponible próximamente</span>}</article>)}</div> : <div className="empty"><h3>Aún no tienes módulos asignados</h3><p>Contacta al administrador para solicitar acceso.</p></div>}</>}
+      {enabled.length ? <div className="cards">{enabled.map(module => <article className="card" key={module.id}><span className="card-number">{module.number}</span><h3>{module.name}</h3><p>{module.description}</p>{module.id==='mercado' ? <button className="secondary" onClick={()=>setPage('market')}>Ingresar</button> : module.id==='canal_moderno' ? <button className="secondary" onClick={()=>setPage('canal')}>Ingresar</button> : <span className="status">Disponible próximamente</span>}</article>)}</div> : <div className="empty"><h3>Aún no tienes módulos asignados</h3><p>Contacta al administrador para solicitar acceso.</p></div>}</>}
     </main><footer>VINTO COMERCIAL <span>·</span> Plataforma interna</footer></div>;
 }
 

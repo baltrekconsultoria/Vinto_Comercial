@@ -9,6 +9,8 @@ const cfg={
  establishments:{table:'establishments',fields:{name:'name',active:'active',municipalityId:'municipality_id',kind:'kind'},parents:{municipalityId:'geo_municipalities'},kind:['MERCADO','DISTRIBUIDOR']},
  manufacturers:{table:'manufacturers',fields:{name:'name',active:'active',kind:'kind'},kind:['PROPIO','COMPETIDOR','PENDIENTE']},
  lines:{table:'product_lines',fields:{name:'name',active:'active'}},
+ chains:{table:'retail_chains',fields:{name:'name',active:'active'}},
+ stores:{table:'retail_stores',fields:{name:'name',active:'active',chainId:'chain_id',municipalityId:'municipality_id'},parents:{chainId:'retail_chains',municipalityId:'geo_municipalities'}},
  products:{table:'products',fields:{name:'name',active:'active',manufacturerId:'manufacturer_id',lineId:'line_id',code:'code'},parents:{manufacturerId:'manufacturers',lineId:'product_lines'}},
 };
 async function transaction(db,fn){if(typeof db.transaction==='function')return db.transaction(fn);const c=await db.connect();try{await c.query('BEGIN');const r=await fn(c);await c.query('COMMIT');return r}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}

@@ -11,7 +11,8 @@
     "build": "vite build",
     "test": "vitest run",
     "test:integration": "node e2e/http-integration.mjs",
-    "test:market-integration": "node e2e/market-integration.mjs"
+    "test:market-integration": "node e2e/market-integration.mjs",
+    "test:canal-integration": "node e2e/canal-integration.mjs"
   },
   "dependencies": {
     "date-fns": "4.4.0",
