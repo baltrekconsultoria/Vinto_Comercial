@@ -15,9 +15,12 @@
   },
   "dependencies": {
     "date-fns": "4.4.0",
+    "fflate": "0.8.4",
     "lucide-react": "1.93.0",
+    "papaparse": "5.5.3",
     "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react-dom": "19.2.0",
+    "read-excel-file": "9.3.29"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "6.9.1",

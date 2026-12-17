@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { MarketError } from './market-audits.js';
 const fail=(status,code)=>{throw new MarketError(status,code)};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -23,7 +23,10 @@ function validate(spec,data,create){
 }
 export async function saveCatalog(db,actor,type,id,data){
  const spec=Object.hasOwn(cfg,type)&&cfg[type];if(!spec)fail(404,'NOT_FOUND');const create=!id;if(id&&!uuid.test(id))fail(404,'NOT_FOUND');validate(spec,data,create);
- return transaction(db,async c=>{
+ return transaction(db,c=>saveCatalogInTransaction(c,actor,type,id,data));
+}
+async function saveCatalogInTransaction(c,actor,type,id,data){
+ const spec=Object.hasOwn(cfg,type)&&cfg[type];if(!spec)fail(404,'NOT_FOUND');const create=!id;if(id&&!uuid.test(id))fail(404,'NOT_FOUND');validate(spec,data,create);
   let before=null;if(!create){const r=await c.query(`SELECT * FROM ${spec.table} WHERE id=$1 FOR UPDATE`,[id]);if(!r.rows.length)fail(404,'NOT_FOUND');before=r.rows[0]}
   for(const [k,table] of Object.entries(spec.parents??{}))if(data[k]!==undefined){const r=await c.query(`SELECT id FROM ${table} WHERE id=$1 AND active=true`,[data[k]]);if(!r.rows.length)fail(422,'INVALID_PARENT');}
   const keys=Object.keys(data),cols=keys.map(k=>spec.fields[k]),values=keys.map(k=>k==='name'?data[k].trim():data[k]);let result;
@@ -31,10 +34,26 @@ export async function saveCatalog(db,actor,type,id,data){
   else {result=await c.query(`UPDATE ${spec.table} SET ${cols.map((col,i)=>`${col}=$${i+2}`).join(',')} WHERE id=$1 RETURNING *`,[id,...values]);}
   const after=result.rows[0];await c.query('INSERT INTO catalog_change_events(id,actor_id,entity_type,entity_id,operation,before_data,after_data) VALUES ($1,$2,$3,$4,$5,$6,$7)',[randomUUID(),actor.id,type,id,create?'CREATE':'UPDATE',before&&JSON.stringify(before),JSON.stringify(after)]);
   return after;
+}
+export async function importCatalog(db,actor,type,rows,key) {
+ if (!Array.isArray(rows) || rows.length<1 || rows.length>100) fail(422,'INVALID_BATCH');
+ if(typeof key!=='string'||!/^[A-Za-z0-9_-]{16,100}$/.test(key))fail(400,'INVALID_IDEMPOTENCY_KEY');
+ if(!Object.hasOwn(cfg,type))fail(404,'NOT_FOUND');
+ for(const row of rows){validate(cfg[type],row,true);if(Object.values(row).some(value=>typeof value==='string' && /^[=+@-]/.test(value.trim())))fail(422,'INVALID_CELL');}
+ const hash=createHash('sha256').update(JSON.stringify({type,rows})).digest('hex');
+ return transaction(db,async c=>{
+  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[`${actor.id}:catalog:${key}`]);
+  const prior=await c.query('SELECT request_hash,result FROM catalog_import_keys WHERE actor_id=$1 AND key=$2',[actor.id,key]);
+  if(prior.rows.length){if(prior.rows[0].request_hash!==hash)fail(409,'IDEMPOTENCY_CONFLICT');return prior.rows[0].result;}
+  const ids=[];for(let i=0;i<rows.length;i++){try{const item=await saveCatalogInTransaction(c,actor,type,null,rows[i]);ids.push(item.id)}catch(e){if(e instanceof MarketError)throw new MarketError(e.status,`ROW_${i+1}_${e.code}`);throw e}}
+  const result={created:ids.length,ids};await c.query('INSERT INTO catalog_import_keys(actor_id,key,request_hash,result) VALUES($1,$2,$3,$4)',[actor.id,key,hash,JSON.stringify(result)]);return result;
  });
 }
-export async function listCatalogAdmin(db,type){
+export async function listCatalogAdmin(db,type,cursor=null){
  const spec=Object.hasOwn(cfg,type)&&cfg[type];if(!spec)fail(404,'NOT_FOUND');
- const {rows}=await db.query(`SELECT * FROM ${spec.table} ORDER BY name,id LIMIT 1000`);
- return rows.map(row=>Object.fromEntries([['id',row.id],...Object.entries(spec.fields).map(([key,col])=>[key,row[col]])]));
+ if(cursor!==null&&!uuid.test(cursor))fail(400,'INVALID_CURSOR');
+ if(cursor){const anchor=await db.query(`SELECT id FROM ${spec.table} WHERE id=$1`,[cursor]);if(!anchor.rows.length)fail(400,'INVALID_CURSOR');}
+ const {rows}=await db.query(`SELECT * FROM ${spec.table} WHERE ($1::uuid IS NULL OR (name,id) > (SELECT name,id FROM ${spec.table} WHERE id=$1)) ORDER BY name,id LIMIT 201`,[cursor]);
+ const more=rows.length>200;const page=rows.slice(0,200);
+ return {items:page.map(row=>Object.fromEntries([['id',row.id],...Object.entries(spec.fields).map(([key,col])=>[key,row[col]])])),nextCursor:more?page.at(-1).id:null};
 }

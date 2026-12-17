@@ -38,6 +38,7 @@ test('administrador crea catálogos y no utiliza valores demo',async()=>{
  });
  render(<Market user={user} onExit={()=>{}} onExpired={()=>{}}/>);const p=userEvent.setup();await p.click(await screen.findByRole('button',{name:'Administrar catálogos'}));
  await p.click(screen.getByRole('tab',{name:'Ubicaciones'}));
+ await p.click(screen.getByRole('button',{name:'+ Nuevo'}));
  await p.type(await screen.findByLabelText('Nombre'),'Nueva zona');await p.click(screen.getByRole('button',{name:'Crear registro'}));
  await waitFor(()=>expect(screen.getByText('Nueva zona')).toBeInTheDocument());
 });
@@ -68,4 +69,12 @@ test('formulario original guarda borrador y adjunta fotografía con versión act
  render(<Market user={user} onExit={()=>{}} onExpired={()=>{}}/>);const p=userEvent.setup();await p.click(await screen.findByRole('button',{name:'Nueva auditoría'}));
  await p.click(screen.getByRole('button',{name:'Guardar borrador'}));await screen.findByText('Borrador guardado');await p.click(screen.getByRole('button',{name:'Seguir editando'}));
  const input=document.querySelector('input[type=file]');await p.upload(input,new File(['x'],'prueba.png',{type:'image/png'}));await waitFor(()=>expect(screen.getByText('Fotografía 1')).toBeInTheDocument());
+});
+
+test('filtro avanzado por fabricante muestra solo productos relacionados',async()=>{
+ const productRows=[{id:'p1',name:'Producto A',code:'01',manufacturerId:'f1',lineId:'l1',active:true},{id:'p2',name:'Producto B',code:'02',manufacturerId:'f2',lineId:'l1',active:true}];
+ const full={...catalogs,manufacturers:[{id:'f1',name:'Marca A'},{id:'f2',name:'Marca B'}],lines:[{id:'l1',name:'Línea'}]};
+ vi.spyOn(globalThis,'fetch').mockImplementation(async(url)=>{if(url.endsWith('/modules/mercado/catalogs'))return response(200,{catalogs:full});if(url.endsWith('/audits'))return response(200,{items:[]});if(url.endsWith('/admin/catalogs/manufacturers'))return response(200,{items:[]});if(url.endsWith('/admin/catalogs/products'))return response(200,{items:productRows});throw Error(`Unexpected ${url}`)});
+ render(<Market user={user} onExit={()=>{}} onExpired={()=>{}}/>);const p=userEvent.setup();await p.click(await screen.findByRole('button',{name:'Administrar catálogos'}));await p.click(screen.getByRole('tab',{name:'Productos observados'}));
+ expect(await screen.findByText('Producto A')).toBeInTheDocument();await p.selectOptions(screen.getByLabelText('Filtrar por Fabricante'),'f1');expect(screen.queryByText('Producto B')).not.toBeInTheDocument();expect(screen.getByText('Producto A')).toBeInTheDocument();
 });

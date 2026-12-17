@@ -52,3 +52,8 @@ Las comprobaciones de archivos son de tamaño y firma básica, no son un decodif
 ## COM-05F — Autor en consultas
 
 La lista paginada incorpora `creatorName`, procedente del usuario asociado, para identificar al autor en filtros y detalles. El nombre se consulta de la cuenta actual; si cambia no representa un nombre congelado al envío. Las pruebas permanecen en PGlite y hace falta verificación con PostgreSQL real.
+
+
+## COM-05H — Importación de catálogos
+
+La migración `006_catalog_import.sql` registra claves de importación; no se aplica automáticamente. `POST /api/v1/admin/catalogs/{tipo}/import` requiere administrador activo, módulo Mercado, origen permitido y `Idempotency-Key`; acepta `{rows:[...]}` de 1 a 100 filas. La carga crea registros nuevos en una sola transacción, registra eventos y revierte todo si una fila falla. La misma clave y carga devuelve el resultado previo; una clave repetida con datos diferentes devuelve 409. No se fusionan productos ni se importan auditorías de Monday. `GET /api/v1/admin/catalogs/{tipo}` entrega `items` y `nextCursor` para paginación.
