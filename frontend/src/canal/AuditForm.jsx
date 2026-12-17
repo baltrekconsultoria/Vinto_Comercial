@@ -13,8 +13,8 @@ const opt = list => list.map(e => <option key={e.id} value={e.id}>{e.nombre}</op
 function Field({ id, label, error, required, children }) {
   return <div className="market-field"><label htmlFor={id}>{label}{required && <span aria-hidden="true"> *</span>}</label>{children}{error && <p className="field-error" role="alert">{error}</p>}</div>;
 }
-function Choice({ id, label, value, onChange, error, placeholder = 'Seleccionar', children, required = true, disabled }) {
-  return <Field id={id} label={label} error={error} required={required}><select id={id} value={value} onChange={e => onChange(e.target.value)} disabled={disabled} aria-invalid={error ? true : undefined}><option value="">{placeholder}</option>{children}</select></Field>;
+function Choice({ id, label, value, onChange, error, placeholder = 'Seleccionar', children, required = true, disabled, hint }) {
+  return <Field id={id} label={label} error={error} required={required}><select id={id} value={value} onChange={e => onChange(e.target.value)} disabled={disabled} aria-invalid={error ? true : undefined}><option value="">{placeholder}</option>{children}</select>{hint && <p className="canal-hint" role="status">{hint}</p>}</Field>;
 }
 
 /** Datos de la pantalla → cuerpo que espera el servidor. El auditor es el usuario de la sesión. */
@@ -78,6 +78,7 @@ export default function AuditForm({ record: initial, user, apiCatalogs, onBack, 
   if (record?.status === 'ENVIADA' || (record && readonly)) return <Detail record={record} files={files} onBack={onBack} catalogs={catalogs} notice={notice}/>;
   const c = errors?.campos ?? {}, rows = errors?.filas ?? {};
   const sala = form.salaId;
+  const salasLista = seleccionables(salasDe(catalogs, form), sala);
   return <section className="canal-form"><button className="text-button" onClick={onBack}>← Volver a mis auditorías</button>
     <div className="market-heading"><h2>Auditoría de Canal Moderno</h2><p>{record ? 'Estado: Borrador' : 'Registra la visita a la sala y los frentes de cada producto.'}</p></div>
     {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
@@ -88,7 +89,7 @@ export default function AuditForm({ record: initial, user, apiCatalogs, onBack, 
       <Choice id="c-provincia" label="Provincia" value={form.provinciaId} error={c.provinciaId} onChange={v => place({ provinciaId: v, municipioId: '', salaId: '' })}>{opt(seleccionables(provinciasDe(catalogs, form.departamentoId), form.provinciaId))}</Choice>
       <Choice id="c-municipio" label="Municipio" value={form.municipioId} error={c.municipioId} onChange={v => place({ municipioId: v, salaId: '' })}>{opt(seleccionables(municipiosDe(catalogs, form), form.municipioId))}</Choice>
       <Choice id="c-cadena" label="Cadena" value={form.cadenaId} error={c.cadenaId} onChange={v => place({ cadenaId: v, salaId: '' })}>{opt(seleccionables(catalogs.cadenas, form.cadenaId))}</Choice>
-      <Choice id="c-sala" label="Sala" value={sala} error={c.salaId} onChange={v => place({ salaId: v })} placeholder={form.cadenaId && form.municipioId ? 'Seleccionar' : 'Elige cadena y municipio'} disabled={!form.cadenaId || !form.municipioId}>{opt(seleccionables(salasDe(catalogs, form), sala))}</Choice>
+      <Choice id="c-sala" label="Sala" value={sala} error={c.salaId} onChange={v => place({ salaId: v })} placeholder={!form.cadenaId || !form.municipioId ? 'Elige cadena y municipio' : salasLista.length ? 'Seleccionar' : 'Sin salas disponibles'} hint={form.cadenaId && form.municipioId && !salasLista.length ? 'No hay salas de esta cadena en este municipio. Cambia la cadena o el municipio, o pide a un administrador que agregue la sala.' : undefined} disabled={!form.cadenaId || !form.municipioId}>{opt(salasLista)}</Choice>
     </div></fieldset>
     <fieldset disabled={busy} className="market-panel"><legend>Productos observados</legend>
       {errors?.productos && <p className="field-error" role="alert">{errors.productos}</p>}
@@ -105,6 +106,12 @@ export default function AuditForm({ record: initial, user, apiCatalogs, onBack, 
   </section>;
 }
 
+function sinProductos(catalogs, fila) {
+  const f = catalogs.fabricantes.find(x => x.id === fila.fabricanteId)?.nombre, l = catalogs.lineas.find(x => x.id === fila.lineaId)?.nombre;
+  if (f && l) return `No hay productos de ${f} en la línea ${l}. Cambia el fabricante o la línea.`;
+  return 'No hay productos para esta selección. Cambia el fabricante o la línea.';
+}
+
 function Row({ n, fila, catalogs, index, used, errors, onChange, onRemove }) {
   // Al cambiar fabricante o línea se descarta el producto que deje de corresponder.
   const filter = patch => { const p = index.productos.get(fila.productoId); const next = { ...fila, ...patch }; onChange({ ...next, productoId: p && p.fabricanteId === next.fabricanteId && p.lineaId === next.lineaId ? fila.productoId : '' }); };
@@ -116,7 +123,7 @@ function Row({ n, fila, catalogs, index, used, errors, onChange, onRemove }) {
     <div className="canal-row-grid">
       <Choice id={`${fila.id}-f`} label="Fabricante" value={fila.fabricanteId} error={errors.fabricanteId} onChange={v => filter({ fabricanteId: v })}>{opt(makers)}</Choice>
       <Choice id={`${fila.id}-l`} label="Línea" value={fila.lineaId} error={errors.lineaId} onChange={v => filter({ lineaId: v })}>{opt(seleccionables(catalogs.lineas, fila.lineaId))}</Choice>
-      <Choice id={`${fila.id}-p`} label="Producto" value={fila.productoId} error={errors.productoId} onChange={pick} placeholder={products.length ? 'Seleccionar' : 'Sin productos para esta selección'}>{products.map(p => <option key={p.id} value={p.id} disabled={used.has(p.id) && p.id !== fila.productoId}>{used.has(p.id) && p.id !== fila.productoId ? `${p.nombre} — ya agregado` : p.nombre}</option>)}</Choice>
+      <Choice id={`${fila.id}-p`} label="Producto" value={fila.productoId} error={errors.productoId} onChange={pick} placeholder={products.length ? 'Seleccionar' : 'Sin productos'} hint={products.length ? undefined : sinProductos(catalogs, fila)}>{products.map(p => <option key={p.id} value={p.id} disabled={used.has(p.id) && p.id !== fila.productoId}>{used.has(p.id) && p.id !== fila.productoId ? `${p.nombre} — ya agregado` : p.nombre}</option>)}</Choice>
       <Field id={`${fila.id}-pr`} label="Precio (Bs)" error={errors.precio}><input id={`${fila.id}-pr`} inputMode="decimal" placeholder="Opcional" value={fila.precio} onChange={e => onChange({ ...fila, precio: e.target.value })}/></Field>
       <Field id={`${fila.id}-fr`} label="Frentes" required error={errors.frentes}><input id={`${fila.id}-fr`} inputMode="numeric" placeholder="0 = sin exhibición" value={fila.frentes} onChange={e => onChange({ ...fila, frentes: e.target.value })}/></Field>
     </div></fieldset>;

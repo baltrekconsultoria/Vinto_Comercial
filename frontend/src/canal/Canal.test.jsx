@@ -6,9 +6,9 @@ import Canal from './Canal.jsx';
 const response = (status, value) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
 const catalogs = {
   departments: [{ id: 'd', name: 'Cochabamba' }], provinces: [{ id: 'p', name: 'Cercado', departmentId: 'd' }], municipalities: [{ id: 'm', name: 'Cochabamba', provinceId: 'p' }],
-  chains: [{ id: 'h', name: 'HIPERMAXI' }, { id: 'i', name: 'ICNORTE' }],
+  chains: [{ id: 'h', name: 'HIPERMAXI' }, { id: 'i', name: 'ICNORTE' }, { id: 'x', name: 'FIDASUR' }],
   stores: [{ id: 's1', name: 'HP - SALA PRADO', chainId: 'h', municipalityId: 'm' }, { id: 's2', name: 'IC - AMERICA', chainId: 'i', municipalityId: 'm' }],
-  manufacturers: [{ id: 'v', name: 'PAPELERA VINTO', kind: 'PROPIO' }, { id: 'c', name: 'COPELME', kind: 'COMPETIDOR' }], lines: [{ id: 'l', name: 'PAPEL HIGIENICO' }],
+  manufacturers: [{ id: 'v', name: 'PAPELERA VINTO', kind: 'PROPIO' }, { id: 'c', name: 'COPELME', kind: 'COMPETIDOR' }], lines: [{ id: 'l', name: 'PAPEL HIGIENICO' }, { id: 'l2', name: 'PAPEL TOALLA' }],
   products: [{ id: 'p1', name: 'PERLITA PLUS 4*12', code: '10347', manufacturerId: 'v', lineId: 'l' }, { id: 'p2', name: 'COPELME 3D 4*12', code: null, manufacturerId: 'c', lineId: 'l' }],
 };
 const isList = url => /\/audits(\?[^/]*)?$/.test(url);
@@ -110,4 +110,20 @@ test('el dashboard calcula con las auditorías enviadas y no muestra datos si no
   await waitFor(() => expect(screen.getByTestId('tarjeta-participacion')).toHaveTextContent('75,0'));
   expect(screen.getByTestId('tarjeta-frentes')).toHaveTextContent('4'); expect(screen.getByTestId('tarjeta-auditorias')).toHaveTextContent('1');
   expect(screen.getByTestId('tabla-precios')).toHaveTextContent('10,00');
+});
+
+test('explica por qué no hay salas ni productos disponibles', async () => {
+  server(); const p = userEvent.setup();
+  render(<Canal user={operator} onExit={() => {}} onExpired={() => {}}/>);
+  await p.click(await screen.findByRole('button', { name: 'Nueva auditoría' }));
+  await p.selectOptions(screen.getByLabelText(/Departamento/), 'd'); await p.selectOptions(screen.getByLabelText(/Provincia/), 'p'); await p.selectOptions(screen.getByLabelText(/Municipio/), 'm');
+  await p.selectOptions(screen.getByLabelText(/Cadena/), 'x');
+  expect(screen.getByText(/No hay salas de esta cadena en este municipio/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/Sala/)).toHaveDisplayValue('Sin salas disponibles');
+  await p.selectOptions(screen.getByLabelText(/Cadena/), 'h');
+  expect(screen.queryByText(/No hay salas de esta cadena/)).toBeNull();
+  await p.selectOptions(screen.getByLabelText(/Fabricante/), 'c'); await p.selectOptions(screen.getByLabelText(/Línea/), 'l2');
+  expect(screen.getByText('No hay productos de COPELME en la línea PAPEL TOALLA. Cambia el fabricante o la línea.')).toBeInTheDocument();
+  await p.selectOptions(screen.getByLabelText(/Línea/), 'l');
+  expect(screen.queryByText(/No hay productos de/)).toBeNull();
 });
