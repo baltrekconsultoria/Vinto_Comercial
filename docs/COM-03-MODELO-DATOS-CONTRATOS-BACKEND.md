@@ -4,7 +4,7 @@
 
 ## Fuentes y precedencia
 
-El [acta COM-02A](https://github.com/baltrekconsultoria/Vinto_Comercial/blob/b61909cbb99e968fcd5d59c410fcb7308e19318f/docs/COM-02A-ACTA-DECISIONES-FUNCIONALES.md) prevalece sobre el [diseño COM-02](https://github.com/baltrekconsultoria/Vinto_Comercial/pull/5) cuando se contradicen. Se contrastaron las seis decisiones del acta con las capturas aportadas. COM-02 y [COM-01B](https://github.com/baltrekconsultoria/Vinto_Comercial/pull/4) son PR abiertos. Las propuestas antiguas sobre migración histórica, reapertura y alcance territorial restringido del supervisor han sido sustituidas.
+El [acta COM-02A](COM-02A-ACTA-DECISIONES-FUNCIONALES.md) y [COM-03A](COM-03A-DECISIONES-FUNCIONALES.md) prevalecen sobre [COM-02](COM-02-DISENO-FUNCIONAL-TRANSVERSAL.md) cuando haya diferencias. Las propuestas antiguas sobre migración histórica, reapertura y alcance territorial restringido del supervisor quedaron sustituidas.
 
 La plataforma inicia sin auditorías, observaciones, fotos ni estados operativos de Monday. Monday sirve de referencia y pruebas fuera de producción; el eventual catálogo inicial se aprueba aparte. Son tres módulos: Mercado, Auditoría Canal Moderno y Reposición Canal Moderno. Comparten usuarios y catálogos, sin suponer que sus auditorías estén vinculadas.
 
@@ -164,6 +164,6 @@ COM-01A sigue PARTIAL: antes de producción deben revisarse exposición y contro
 3. Diseñar reasignación explícita y trazable de borradores y tratamiento de correcciones retroactivas de vigencia sin alterar envíos.
 4. Validar con ejemplos los indicadores Lovable antes de implementar paneles, precisión y datos faltantes.
 5. Precisar recuperación de cuentas, retención de datos/evidencias, cuotas y escaneo de archivos.
-6. Resolver PR anteriores y preservar precedencia de COM-02A antes de fusionar documentos. Correos después.
+6. Correos diarios: incremento posterior; no habilitados.
 
 **Resultado: COM_03=DESIGN_FOR_REVIEW.** No se aplicaron migraciones, se crearon APIs ni se desplegó nada.

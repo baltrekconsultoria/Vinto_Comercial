@@ -1,6 +1,6 @@
 # COM-03A — Decisiones funcionales para implementación
 
-Fecha: 16/12/2026. Fuente: respuestas del responsable del proyecto a las consultas COM-03. Este anexo actualiza las reglas funcionales del diseño COM-03 cuando haya diferencias; la edición del documento principal quedó pendiente. Los casos descritos son criterios propuestos, no pruebas ejecutadas.
+Fecha: 16/12/2026. Fuente: respuestas del responsable del proyecto a las consultas COM-03. Este anexo actualiza las reglas funcionales del diseño COM-03 cuando haya diferencias. Los casos descritos son criterios propuestos, no pruebas ejecutadas.
 
 ## Captura
 
