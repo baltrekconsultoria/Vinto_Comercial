@@ -1,4 +1,6 @@
 # COM-02 — Diseño funcional transversal e integración de módulos
+
+> **Vigencia (consolidación):** actualizado con las decisiones posteriores; ante cualquier diferencia prevalecen [COM-02A](COM-02A-ACTA-DECISIONES-FUNCIONALES.md), [COM-03](COM-03-MODELO-DATOS-CONTRATOS-BACKEND.md) y [COM-03A](COM-03A-DECISIONES-FUNCIONALES.md).
 **Proyecto:** Vinto Comercial · **Versión:** 0.1 · **Fecha:** 15-12-2026  
 **Estado:** DISEÑO LISTO PARA REVISIÓN FUNCIONAL; no constituye implementación, aprobación de reglas ni despliegue.  
 **Fuentes inspeccionadas:** tableros Monday 18422126474, 18437132113, 18436757154 y 18437148830, archivos de los tres repositorios Lovable, reunión del 10/12/2026 e hitos COM-01/01A/01B reportados por el operador.  
@@ -8,7 +10,7 @@
 1. **Una puerta de entrada, tres módulos**: Mercado, Auditoría Canal Moderno y Reposición Canal Moderno. Usuarios/sesiones compartidos; permisos, formularios y registros por módulo.
 2. **Conservar UX existente** de Lovable en cuanto sea posible; no reemplazar pantallas de golpe ni perder funcionalidad de indicadores.
 3. **Datos reales en backend**. Mercado usa `demo-audits.ts` y `demo-catalogs.ts`, Canal Moderno `auditoriasService.ts` persiste solamente en memoria, Reposición `store.ts` usa localStorage. Ninguno constituye repositorio central multiusuario.
-4. **Monday es fuente histórica inicial**, con padre/subitems y evidencias; no escribir a Monday ni activar sincronización bidireccional en esta fase.
+4. **Monday es solo referencia de reglas y pruebas fuera de producción**; no se importa histórico operativo, no se escribe en Monday ni se sincroniza.
 5. **No vincular registros operativos entre los módulos por defecto**. Solo compartir identidades y catálogos estandarizados; relaciones entre auditorías futuras requerirían regla de negocio autorizada.
 6. Los 31 ítems del catálogo inventario Monday no reemplazan las extensas listas de productos propios/competidores en los tableros de auditoría. No equiparar por similitud de nombre.
 7. Diseño y pruebas documentales solamente; sin cambios en VPS, DNS, Monday, fuentes Lovable ni bases.
@@ -24,30 +26,30 @@
 ```
 La pantalla de inicio muestra solo módulos habilitados. La sesión es global dentro de Comercial, nunca compartida con el sistema industrial. Los menús ocultos NO sustituyen autorización de API y de registros. Redirección de sesión vencida y retorno seguro al módulo. Responsive móvil para captura; escritorio para análisis.
 
-## 3. Matriz preliminar de acceso (pendiente de aprobación de usuarios comerciales)
-| Capacidad | Operador / Auditor / Reponedor | Supervisor | Administrador |
+## 3. Matriz de acceso (según COM-02A)
+| Capacidad | Operador / Reponedor | Supervisor | Administrador |
 |---|---|---|---|
-| Ingresar a módulo | Solo módulos asignados | Solo módulos asignados | Según política |
-| Crear y guardar borrador | Sí, en módulos habilitados | Propuesta: Sí | Propuesta: Sí |
-| Ver registros propios | Sí, ámbito propio | Sí, ámbito asignado | Sí, ámbito autorizado |
-| Consultar registros de terceros | No | Sí, territorios/equipos asignados | Sí, dentro de competencia |
-| Dashboards | No por defecto | Sí, ámbito asignado | Sí, ámbito autorizado |
-| Cambiar gestión de reposición | Pendiente: solo reponedor autorizado o supervisor | Propuesta: Sí | Propuesta: Sí |
-| Gestionar catálogos | No | Solo lectura propuesta | Sí, con historial |
+| Ingresar a módulo | Solo módulos habilitados | Solo módulos habilitados | Solo módulos habilitados |
+| Crear, guardar y enviar borradores propios | Sí | Sí | Sí |
+| Ver registros propios | Sí | Sí | Sí |
+| Consultar registros de terceros (incluidos borradores, sin editarlos) | No | Sí, todos los territorios | Sí, todos los territorios |
+| Dashboards | No | Sí | Sí |
+| Cambiar gestión de reposición | No | Sí | Sí |
+| Gestionar catálogos | No | No | Sí, con historial |
 | Crear/desactivar usuarios, permisos | No | No | Sí, con bitácora |
-| Enviar auditoría cerrada a edición | No | No por defecto | Reapertura excepcional pendiente |
-El rol no concede automáticamente acceso a los tres módulos: usar `role + module_assignment + territory_scope`. Actor real viene de sesión, no de selector local ni campo libre. La responsabilidad de auditor/reponedor se debe mapear a identidad y su ámbito; los nombres en dropdown de Monday son referencias históricas, no cuentas creadas automáticamente.
+| Editar o reabrir una auditoría enviada | No | No | No |
+El rol no concede acceso automático a los módulos: se usa rol + módulo habilitado. El actor procede de la sesión, no de un selector ni de un campo libre.
 
 ## 4. Elementos transversales
-**Identidad**: usuarios propios, estado activo, asignación de módulo, rol, territorios, alta/baja, bitácora. Contraseña segura y recuperación controlada se definen técnicamente en COM-03/04; nunca permitir usuarios demo en producción.
+**Identidad**: usuarios propios, estado activo, módulos, rol, alta/baja y bitácora. Contraseña segura y recuperación controlada; nunca usuarios demo en producción.
 
 **Ubicaciones**: departamento > provincia > municipio; cadena > sala (municipio y cadena); mercado, cliente, establecimiento y distribuidor son entidades distintas donde corresponde. Mostrar solo combinaciones válidas, preservar nombres originales en histórico.
 
 **Catálogo de productos**: SKU canónico cuando esté validado, fabricante, línea, familia, presentación, marca, `esVinto`, estado y referencias originales (board_id, label, código). Competencia puede carecer de código propio; soportar código nulo e ID interno. Inventario agrega packsPorJaba y parámetros mínimo/máximo por departamento con vigencia; nunca suponer que todo producto auditado tiene parámetro de inventario.
 
-**Evidencia**: archivos con controles de tipo/tamaño, permisos por registro, metadatos y hash. Los vínculos protegidos Monday se migran como binarios si hay autorización; no hacerlos públicos. Borradores pueden conservar archivos pendientes hasta envío.
+**Evidencia**: fotografías opcionales, con controles de tipo/tamaño, permisos por registro, metadatos y hash. Sin enlaces públicos. Los borradores pueden conservar adjuntos hasta el envío.
 
-**Auditoría**: cabecera con fecha operativa de Bolivia, enviadoEn UTC, creadoPor, actualizadoPor, estado, ubicación, notas, adjuntos. Subitems en tabla propia vinculados por ID interno. Conservar ID original de Monday y código visible como referencias no únicas. `borrador` editable; `enviado` inmutable por defecto, correcciones vía flujo autorizado pendiente.
+**Auditoría**: cabecera con fecha de visita de Bolivia, envío en UTC, autor, estado, ubicación, notas y adjuntos opcionales; detalle en tabla propia. `borrador` editable por su autor; `enviado` inmutable, sin reapertura.
 
 **Formato**: Español, zona horaria America/La_Paz para fechas de operación, timestamps UTC en BD, moneda Bs con decimales; diferenciar `NULL` de `0` en medidas.
 
@@ -68,7 +70,7 @@ El rol no concede automáticamente acceso a los tres módulos: usar `role + modu
 - Fuente Monday 18436757154 (80 padres) y catálogo 18437148830 (31 productos): reponedor/cadena/sala/ubicación/fotos/observaciones y subitems producto, packs góndola, jabas almacén, precio, estado gestión; relación catálogo y espejos.
 - Frontend `lib/types.ts`: estados `PENDIENTE`, `EN_GESTION`, `EN_ESPERA`, `ATENDIDO`, `NO_PROCEDE`, `CLIENTE_NO_REQUIERE`; historial por línea con actor, timestamp, estado anterior y nuevo. No confundir estado de gestión con clasificación de inventario.
 - `lib/inventory.ts`: `jabas_gondola = packs_gondola / packs_por_jaba` si divisor positivo; `total = jabas_gondola + jabas_almacen`; parámetros por `producto + departamento`. Sin parámetros => `SIN_PARAMETROS` (no asignar `SUFICIENTE`).
-- **Discrepancia bloqueante de fórmula**: Monday define stock crítico `total < mínimo`, frontend `total <= mínimo`. Debe decidirse la igualdad. Propuesta conservadora `<=`, pero NO implementar hasta aprobación. Mantener cálculo sin redondeo intermedio (redondear solo presentación).
+- **Umbral decidido (COM-02A)**: total <= mínimo es CRÍTICO (no se adopta el `<` estricto de Monday). Sin redondeo intermedio.
 - Histórico: valores de packsPorJaba, mínimo y máximo se congelan en línea enviada para que cambios de catálogo no alteren auditorías históricas; nuevo cálculo solo con versión/regla explícita.
 - `lib/reports.ts`: frontend actualmente implementa alertas 12:30 y cierre 17:30 Bolivia, con últimas observaciones por sala/producto para cierre. Usuario solicitó **cuatro correos al día**, pero ni horas, tipos ni destinatarios están aprobados; conservar lógica de reportes existente como referencia, NO crear programación ni enviar correos en COM-02.
 
@@ -80,16 +82,16 @@ El rol no concede automáticamente acceso a los tres módulos: usar `role + modu
 - `InventoryLine`: packsGondola, jabasAlmacen, packsPorJaba, min/max, jabasGondola, jabasTotal, estadoInventario, estadoGestion.
 - `Evidence`: id, parent, storageKey privado, MIME, bytes, checksum, createdBy.
 - `StatusHistory`: observationId, from, to, actorId, time, note.
-- `ImportMapping`: boardId, itemId, parentItemId, module, newId, checksum, anomaly and importBatch.
-- Reglas comunes: idempotencia en envío/importación, cambios transaccionales, validación en cliente y servidor, paginación/filtrado server-side en históricos grandes; contratos versionados y errores legibles.
+- `CatalogReference`: origen, código, etiqueta, entidad y estado de validación (solo catálogos).
+- Reglas comunes: idempotencia en envío e importación de catálogos, cambios transaccionales, validación en cliente y servidor, paginación en servidor y errores legibles.
 
 ## 7. Catálogos: gobierno, equivalencias y migración
-1. Extraer todos los valores de dropdown de padres/subitems y elementos del catálogo de 31, conservar origen y fechas.
+1. Preparar los catálogos iniciales a partir de fuentes aprobadas, conservando su origen.
 2. Crear catálogo canónico con nomenclatura comercial y **tabla de alias/equivalencias** con estado `propuesto|validado|rechazado`, aprobador y motivo.
 3. Solo fusionar cuando código y características (fabricante/línea/presentación/UM) coincidan o el responsable comercial valide. Normalizar acentos para búsquedas, no para asignar identidades automáticamente.
 4. Mantener entidades inactivas para histórico y excluir de nuevas capturas por defecto; no eliminar registros de referencia.
 5. Desduplicar cadenas y salas según relación real de ubicación, no por igualdad de texto aislada; en Mercado pueden existir establecimientos sin cadena.
-6. Migración histórica en staging: padre/subitems, fotos, IDs de origen, conteos y checksums, anomalías trazables. Registros `ID Padre = 0` recuperables desde el `parent_item_id` real, no inventar vínculos. Decidir quién captura durante la coexistencia para prevenir doble escritura.
+6. No hay migración histórica de auditorías, fotos ni estados.
 
 ## 8. Criterios de aceptación COM-02
 - Navegación unificada y matriz de permisos revisadas por comercial y TI.
@@ -100,24 +102,22 @@ El rol no concede automáticamente acceso a los tres módulos: usar `role + modu
 - No alterar frontends, VPS, datos de Monday ni activar correos; toda implementación posterior en PRs pequeños.
 - Seguridad de COM-01A permanece parcial y bloquea despliegue hasta gates.
 
-## 9. Decisiones abiertas (no asumir consentimiento)
-- D01 ¿Quién puede crear, editar, enviar y consultar por cada módulo/territorio?
-- D02 ¿Supervisor puede registrar y cambiar estados de reposición? ¿Administrador tiene lectura global por defecto?
-- D03 ¿Correcciones de enviados requieren reapertura supervisada, anexos o nueva versión?
-- D04 ¿En Reposición `total = mínimo` es crítico (`<=`) o bajo (`<`)?
-- D05 ¿La configuración min/max puede variar por departamento y más adelante por cadena/sala? ¿Quién la mantiene?
-- D06 ¿Cuáles son los identificadores maestros para SKU propio y cómo identificar productos competencia sin SKU?
-- D07 ¿Precios históricos Mercado son de tipo conocido o no se debe interpretar el único precio Monday como mayorista/minorista/consumidor?
-- D08 ¿Qué determina fecha de visita distinta a fecha de envío y cuál es regla de duplicados por sala/día?
-- D09 ¿El histórico de Monday se importa completo, solo ventana temporal o queda archivado consultable?
-- D10 ¿Cómo se realiza el corte de captura desde Monday y qué pasa con registros creados durante la transición?
-- D11 ¿Qué paneles/reportes exactos son obligatorios V1? ¿Aprobar semántica de KPIs?
+## 9. Decisiones (estado actualizado)
+- D01/D02 resueltas (COM-02A): ver matriz de la sección 3.
+- D03 resuelta: lo enviado no se modifica ni se reabre.
+- D04 resuelta: total <= mínimo es CRÍTICO.
+- D05 resuelta: mínimos y máximos por producto y departamento; el Administrador gestiona catálogos.
+- D06 abierta: identificadores maestros de SKU propio y de competencia.
+- D07 sin efecto para histórico (no se importa).
+- D08 resuelta en parte: se admiten visitas anteriores con fecha real de envío del servidor; la regla de duplicados por sala/día sigue abierta.
+- D09 resuelta: no se importa histórico operativo.
+- D10 abierta: corte de captura desde Monday.
+- D11 abierta: paneles y reportes obligatorios V1.
 - D12 Correos 4/día: posponer horas, destinatarios, proveedor y disparadores al incremento COM-09.
 
 ## 10. Plan de siguientes incrementos
-**COM-02A** validación con comercial de reglas D01–D12, muestras de casos frontera y equivalencias.  
-**COM-03** esquema físico SQL y contratos API, migración histórica de Monday (dry-run en staging, sin tocar origen), QA de integridad.  
+**COM-02A** y **COM-03/03A** registran las decisiones y el modelo de datos; sin migración histórica.
 **COM-04** sesión/roles y shell compartido; **COM-05/06/07** backend e integración progresiva por módulo.  
 **COM-01A** sigue PARTIAL en paralelo; su seguridad no queda resuelta por este documento.
 
-**Veredicto:** `COM_02_DESIGN=READY_FOR_FUNCTIONAL_REVIEW`; no se declaran decisiones D01–D12 aprobadas.
+**Veredicto original:** `COM_02_DESIGN=READY_FOR_FUNCTIONAL_REVIEW`. Las decisiones posteriores constan en COM-02A y COM-03A.
