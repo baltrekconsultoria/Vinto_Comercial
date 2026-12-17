@@ -12,3 +12,18 @@ export const SheetHeader=({children})=><header>{children}</header>;
 export const SheetTitle=({children})=><h2>{children}</h2>;
 export const SheetDescription=({children})=><p>{children}</p>;
 export const SheetFooter=({children})=><footer>{children}</footer>;
+export const Input=props=><input {...props}/>;
+export const Textarea=props=><textarea {...props}/>;
+export const Command=({children})=><div>{children}</div>;
+export const CommandGroup=({children})=><div>{children}</div>;
+export const CommandList=({children,label})=><div aria-label={label}>{children}</div>;
+export const CommandInput=({onValueChange,...props})=><input {...props} onChange={e=>onValueChange(e.target.value)}/>;
+export const CommandItem=({children,onSelect,...props})=><button type="button" onClick={onSelect}>{children}</button>;
+export function AlertDialog({open,onOpenChange,children}){return <Context.Provider value={{open,onOpenChange}}>{children}</Context.Provider>}
+export function AlertDialogContent({children}){const c=useContext(Context);return c.open?<div className="legacy-sheet" role="dialog" aria-modal="true">{children}</div>:null}
+export const AlertDialogHeader=({children})=><header>{children}</header>;
+export const AlertDialogTitle=({children})=><h2>{children}</h2>;
+export const AlertDialogDescription=({children})=><div>{children}</div>;
+export const AlertDialogFooter=({children})=><footer>{children}</footer>;
+export function AlertDialogCancel({children,onClick}){const c=useContext(Context);return <button type="button" onClick={()=>{onClick?.();c.onOpenChange(false)}}>{children}</button>}
+export function AlertDialogAction({children,onClick}){const c=useContext(Context);return <button type="button" onClick={()=>{onClick?.();c.onOpenChange(false)}}>{children}</button>}
