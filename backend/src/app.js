@@ -5,6 +5,7 @@ import { getMarketCatalogs } from './market-catalogs.js';
 import { createAudit, listAudits, getAudit, updateAudit, submitAudit, MarketError } from './market-audits.js';
 import { listAttachments, getAttachment, addAttachment, deleteAttachment } from './market-attachments.js';
 import { saveCatalog, listCatalogAdmin, importCatalog } from './catalog-admin.js';
+import { listUsers, createUser, updateUser, resetPassword, changeOwnPassword } from './user-admin.js';
 
 const COOKIE = 'vinto_session';
 function cookieToken(header = '') {
@@ -68,7 +69,8 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (!user || !valid || !user.active) return reply(res, 401, { error: 'INVALID_CREDENTIALS' });
         for (const { entry } of counters) entry.count--;
         const old = cookieToken(req.headers.cookie); if (old) await store.revokeSession(old);
-        const token = await store.createSession(user.id);
+        const token = await store.createSession(user.id, user.password_hash);
+        if (!token) return reply(res, 401, { error: 'INVALID_CREDENTIALS' });
         return reply(res, 200, { ok: true }, { 'Set-Cookie': cookie(token, 43200) });
       }
       if (url.pathname === '/api/v1/auth/me' && req.method === 'GET') {
@@ -80,6 +82,41 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
         await store.revokeSession(cookieToken(req.headers.cookie));
         return reply(res, 200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
+      }
+      if (url.pathname === '/api/v1/auth/password' && req.method === 'POST') {
+        const token = cookieToken(req.headers.cookie);
+        const actor = await store.getSession(token);
+        if (!actor) return reply(res, 401, { error: 'UNAUTHENTICATED' });
+        if (req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
+        if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { error: 'CONTENT_TYPE' });
+        if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
+        const body = await readBody(req);
+        const now = clock(), key = `contraseña ${actor.id}`;
+        let entry = attempts.get(key);
+        if (!entry || now - entry.start >= WINDOW_MS) entry = { start: now, count: 0 };
+        if (entry.count >= MAX_ACCOUNT_FAILURES) return reply(res, 429, { error: 'RATE_LIMIT' });
+        entry.count++; attempts.set(key, entry);
+        try { await changeOwnPassword(db, actor, token, body?.currentPassword, body?.newPassword); }
+        catch (error) { if (error.code !== 'WRONG_PASSWORD') entry.count--; throw error; }
+        attempts.delete(key);
+        return reply(res, 200, { ok: true });
+      }
+      if (/^\/api\/v1\/admin\/users(?:\/[^/]+(?:\/password)?)?$/.test(url.pathname)) {
+        const actor = await store.getSession(cookieToken(req.headers.cookie));
+        if (!actor) return reply(res, 401, { error: 'UNAUTHENTICATED' });
+        if (!isAllowed({ actor, action: 'admin.users' })) return reply(res, 403, { error: 'FORBIDDEN' });
+        if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
+        const [, , , , , id, action] = url.pathname.split('/');
+        if (req.method === 'GET' && !id) return reply(res, 200, await listUsers(db, url.searchParams.get('cursor')));
+        const create = req.method === 'POST' && !id, reset = req.method === 'POST' && action === 'password', update = req.method === 'PATCH' && id && !action;
+        if (!create && !reset && !update) return reply(res, 404, { error: 'NOT_FOUND' });
+        if (req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
+        if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { error: 'CONTENT_TYPE' });
+        const data = await readBody(req);
+        if (create) return reply(res, 201, { user: await createUser(db, actor, data) });
+        if (reset) return reply(res, 200, { user: await resetPassword(db, actor, id, data) });
+        const version = Number(req.headers['if-match']); if (!Number.isSafeInteger(version) || version < 1) return reply(res, 400, { error: 'INVALID_VERSION' });
+        return reply(res, 200, { user: await updateUser(db, actor, id, version, data) });
       }
       if (url.pathname === '/api/v1/modules/mercado/catalogs' && req.method === 'GET') {
         const user = await store.getSession(cookieToken(req.headers.cookie));

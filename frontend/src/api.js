@@ -38,3 +38,14 @@ export const market = {
 };
 
 export const importCatalog = (type, rows, key) => request(`/admin/catalogs/${type}/import`, {method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':key}, body:JSON.stringify({rows})});
+
+const json = (method, body, headers = {}) => ({ method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+export const account = {
+  changePassword: (currentPassword, newPassword) => request('/auth/password', json('POST', { currentPassword, newPassword })),
+};
+export const users = {
+  list: (cursor = null) => request(`/admin/users${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+  create: data => request('/admin/users', json('POST', data)),
+  update: (id, version, data) => request(`/admin/users/${id}`, json('PATCH', data, { 'If-Match': String(version) })),
+  resetPassword: (id, password) => request(`/admin/users/${id}/password`, json('POST', { password })),
+};
