@@ -63,3 +63,11 @@ La migración `006_catalog_import.sql` registra claves de importación; no se ap
 `npm test` usa PGlite y omite los casos de concurrencia. Con `TEST_DATABASE_URL` apuntando a un PostgreSQL **desechable**, la misma batería (incluida la concurrencia) se ejecuta allí, con un esquema temporal por caso. Las dos pruebas de integración del frontend aceptan la misma variable. La CI ejecuta ambas modalidades.
 
 Límites del cuerpo: 64 KiB por borrador de auditoría, 128 KiB por lote de importación, 3 MiB por fotografía y 4 KiB en el resto. El exceso responde 413.
+
+## Administración de usuarios y módulos
+
+Requiere la migración `007_user_admin.sql` (después de 001–006). El primer administrador se crea con `npm run create-user`; desde la interfaz se crean las demás cuentas y se asignan módulos (incluidos los propios).
+
+Rutas (solo rol ADMIN): `GET`/`POST /api/v1/admin/users`, `PATCH /api/v1/admin/users/{id}` (con `If-Match`; nombre, rol, estado y módulos) y `POST /api/v1/admin/users/{id}/password`. Cualquier persona cambia su contraseña con `POST /api/v1/auth/password`. Las asignaciones de módulo van en la propia cuenta, en lugar de la ruta `/admin/module-grants` propuesta en COM-03.
+
+Restablecer una contraseña cierra las sesiones de esa cuenta; cambiar la propia cierra las demás. Un administrador no puede desactivarse ni quitarse el rol. Los cambios quedan en `user_change_events`, sin contraseñas ni hashes. No hay recuperación por correo ni cambio obligatorio en el primer ingreso.

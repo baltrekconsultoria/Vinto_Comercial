@@ -7,10 +7,11 @@ export function postgresStore(db) {
       const { rows } = await db.query('SELECT id, login, name, password_hash, role, active FROM users WHERE login = $1', [login]);
       return rows[0] ?? null;
     },
-    async createSession(userId) {
+    async createSession(userId, passwordHash = null) {
       const token = randomBytes(32).toString('base64url');
-      const result = await db.query("WITH active_user AS (SELECT id FROM users WHERE id = $2 AND active = true FOR UPDATE) INSERT INTO sessions (id, user_id, token_hash, expires_at) SELECT $1, id, $3, now() + interval '12 hours' FROM active_user RETURNING id", [randomUUID(), userId, tokenHash(token)]);
-      if (!result.rows.length) throw new Error('Usuario inactivo');
+      const result = await db.query("WITH active_user AS (SELECT id FROM users WHERE id = $2 AND active = true AND ($4::text IS NULL OR password_hash = $4) FOR UPDATE) INSERT INTO sessions (id, user_id, token_hash, expires_at) SELECT $1, id, $3, now() + interval '12 hours' FROM active_user RETURNING id", [randomUUID(), userId, tokenHash(token), passwordHash]);
+      // Cuenta desactivada o contraseña cambiada mientras se verificaba.
+      if (!result.rows.length) return null;
       return token;
     },
     async getSession(token) {
