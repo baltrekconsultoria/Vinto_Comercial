@@ -1,0 +1,40 @@
+export class ApiError extends Error {
+  constructor(status, code) { super(`HTTP ${status}`); this.status = status; this.code = code; }
+}
+
+async function request(path, options = {}) {
+  const response = await fetch(`/api/v1${path}`, {
+    ...options,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { Accept: 'application/json', ...options.headers },
+  });
+  if (!response.ok) { let body; try { body = await response.json(); } catch {} throw new ApiError(response.status, body?.error); }
+  return response.json();
+}
+
+export const auth = {
+  me: () => request('/auth/me'),
+  login: (login, password) => request('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login, password }),
+  }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+};
+
+export const market = {
+  catalogs: () => request('/modules/mercado/catalogs'),
+  list: (cursor = null) => request(`/modules/mercado/audits${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+  get: id => request(`/modules/mercado/audits/${id}`),
+  create: data => request('/modules/mercado/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+  update: (id, version, data) => request(`/modules/mercado/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),
+  submit: (id, version, key) => request(`/modules/mercado/audits/${id}/submit`, { method: 'POST', headers: { 'If-Match': String(version), 'Idempotency-Key': key } }),
+  attachments: id => request(`/modules/mercado/audits/${id}/attachments`),
+  upload: (id, version, file) => request(`/modules/mercado/audits/${id}/attachments`, { method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': file.type }, body: file }),
+  removeAttachment: (id, version, fileId) => request(`/modules/mercado/audits/${id}/attachments/${fileId}`, { method: 'DELETE', headers: { 'If-Match': String(version) } }),
+  adminList: (type,cursor=null) => request(`/admin/catalogs/${type}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+  adminSave: (type, id, data) => request(`/admin/catalogs/${type}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+};
+
+export const importCatalog = (type, rows, key) => request(`/admin/catalogs/${type}/import`, {method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':key}, body:JSON.stringify({rows})});

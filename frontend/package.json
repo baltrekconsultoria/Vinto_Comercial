@@ -1,0 +1,34 @@
+{
+  "name": "vinto-comercial-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:integration": "node e2e/http-integration.mjs",
+    "test:market-integration": "node e2e/market-integration.mjs"
+  },
+  "dependencies": {
+    "date-fns": "4.4.0",
+    "fflate": "0.8.4",
+    "lucide-react": "1.93.0",
+    "papaparse": "5.5.3",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "read-excel-file": "9.3.29"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "6.9.1",
+    "@testing-library/react": "16.3.0",
+    "@testing-library/user-event": "14.6.1",
+    "@vitejs/plugin-react": "5.1.2",
+    "jsdom": "27.3.0",
+    "vite": "7.3.0",
+    "vitest": "4.0.16"
+  }
+}
