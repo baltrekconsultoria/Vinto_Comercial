@@ -11,3 +11,4 @@
 @media(max-width:520px){.canal-segmented button{padding:8px 10px}.canal-toolbar>input[type=date]{max-width:150px}}
 
 .canal-dashboard,.canal-stack,.canal-stack>*{min-width:0;max-width:100%}.canal-dashboard .table-wrap{overflow-x:auto}
+.canal-hint{margin:.3rem 0 0;font-size:.85rem;color:#6a7d70}
