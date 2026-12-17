@@ -30,7 +30,7 @@ export function AuditDetail() {
   const ownOnly = mine || profile === "Auditor";
   const audit = all.find(
     (item) =>
-      item.id === auditId && item.status === "Enviada" && (!ownOnly || item.auditor === user),
+      item.id === auditId && item.status === "Enviada" && (!ownOnly || item.auditorId === user),
   );
   const back = (
     <Button asChild variant="ghost" className="form-back query-back">

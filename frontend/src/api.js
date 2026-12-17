@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(status, code) { super(`HTTP ${status}`); this.status = status; this.code = code; }
+  constructor(status, code, rows) { super(`HTTP ${status}`); this.status = status; this.code = code; this.rows = rows; }
 }
 
 async function request(path, options = {}) {
@@ -9,7 +9,7 @@ async function request(path, options = {}) {
     cache: 'no-store',
     headers: { Accept: 'application/json', ...options.headers },
   });
-  if (!response.ok) { let body; try { body = await response.json(); } catch {} throw new ApiError(response.status, body?.error); }
+  if (!response.ok) { let body; try { body = await response.json(); } catch {} throw new ApiError(response.status, body?.error, body?.rows); }
   return response.json();
 }
 
@@ -25,7 +25,7 @@ export const auth = {
 
 export const market = {
   catalogs: () => request('/modules/mercado/catalogs'),
-  list: (cursor = null) => request(`/modules/mercado/audits${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+  list: (cursor = null, filters = {}) => { const query = new URLSearchParams(Object.entries({ ...filters, cursor }).filter(([, v]) => v)).toString(); return request(`/modules/mercado/audits${query ? `?${query}` : ''}`); },
   get: id => request(`/modules/mercado/audits/${id}`),
   create: data => request('/modules/mercado/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
   update: (id, version, data) => request(`/modules/mercado/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),

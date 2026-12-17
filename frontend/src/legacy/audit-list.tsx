@@ -102,7 +102,7 @@ export function AuditList() {
                       )}
                     </td>
                     <td className="cell-title">
-                      {place?.name ?? "Establecimiento sin catálogo"}
+                      {place?.label ?? place?.name ?? "Establecimiento sin catálogo"}
                       <span className="status-badge type-badge">{audit.type}</span>
                     </td>
                     <td data-label="Ubicación">

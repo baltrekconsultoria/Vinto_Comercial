@@ -1,12 +1,12 @@
 // Cálculos y filtros originales de Lovable, adaptados a identidades UUID y catálogos recibidos por API.
-import { allEstablishments, productOf, productLabel } from './catalogs';
+import { allEstablishments, productOf, productLabel, entityLabel } from './catalogs';
 export { allEstablishments, productOf } from './catalogs';
-export const demoAuditors: string[] = [];
+export const demoAuditors: {value:string;label:string}[] = [];
 export const priceKinds = [{kind:'precio_mayorista_bs',label:'Precio mayorista'},{kind:'precio_minorista_bs',label:'Precio minorista'},{kind:'precio_consumidor_bs',label:'Precio consumidor final'}] as const;
 export type PriceKind = typeof priceKinds[number]['kind'];
 export type EstablishmentType = 'Mercado' | 'Distribuidor';
-export type Observation = { productId:string; precio_mayorista_bs?:number; precio_minorista_bs?:number; precio_consumidor_bs?:number };
-export type DemoAudit = {id:string;status:'Enviada'|'Borrador';executedOn:string;submittedAt?:string;auditor:string;type:EstablishmentType;establishmentId:string;notes?:string;photos?:string[];items:Observation[]};
+export type Observation = { productId:string; manufacturerKey?:string; lineKey?:string; precio_mayorista_bs?:number; precio_minorista_bs?:number; precio_consumidor_bs?:number };
+export type DemoAudit = {id:string;status:'Enviada'|'Borrador';executedOn:string;submittedAt?:string;auditor:string;auditorId?:string;type:EstablishmentType;establishmentId:string;notes?:string;photos?:string[];items:Observation[]};
 export const establishmentKey = (type:string,id:string) => type+'-'+id;
 export function establishmentOf(audit: Pick<DemoAudit,'type'|'establishmentId'>) { return (audit as any)._place || allEstablishments.find(item=>item.key===establishmentKey(audit.type,audit.establishmentId)); }
 // ---------- Filters ----------
@@ -47,9 +47,9 @@ export function establishmentOptions(filters: AuditFilters) {
   return allEstablishments.filter(
     (item) =>
       (!filters.tipo || item.type === filters.tipo) &&
-      (!filters.dep || item.department === filters.dep) &&
-      (!filters.prov || item.province === filters.prov) &&
-      (!filters.mun || item.municipality === filters.mun),
+      (!filters.dep || (item.departmentId ?? item.department) === filters.dep) &&
+      (!filters.prov || (item.provinceId ?? item.province) === filters.prov) &&
+      (!filters.mun || (item.municipalityId ?? item.municipality) === filters.mun),
   );
 }
 
@@ -79,18 +79,18 @@ export function filterSubmitted(audits: DemoAudit[], filters: AuditFilters): Dem
     if (filters.desde && audit.executedOn < filters.desde) return false;
     if (filters.hasta && audit.executedOn > filters.hasta) return false;
     if (filters.tipo && audit.type !== filters.tipo) return false;
-    if (filters.auditor && audit.auditor !== filters.auditor) return false;
+    if (filters.auditor && (audit.auditorId ?? audit.auditor) !== filters.auditor) return false;
     if (filters.est && establishmentKey(audit.type, audit.establishmentId) !== filters.est)
       return false;
     const place = establishmentOf(audit);
-    if (filters.dep && place?.department !== filters.dep) return false;
-    if (filters.prov && place?.province !== filters.prov) return false;
-    if (filters.mun && place?.municipality !== filters.mun) return false;
+    if (filters.dep && (place?.departmentId ?? place?.department) !== filters.dep) return false;
+    if (filters.prov && (place?.provinceId ?? place?.province) !== filters.prov) return false;
+    if (filters.mun && (place?.municipalityId ?? place?.municipality) !== filters.mun) return false;
     return true;
   });
 }
 
-const chronoKey = (audit: DemoAudit) => `${audit.executedOn}|${audit.submittedAt ?? ""}`;
+const chronoKey = (audit: DemoAudit) => `${audit.executedOn}|${audit.submittedAt ?? ""}|${audit.id}`;
 /** Chronological order: execution date, then submission date/time. */
 export function sortAudits(audits: DemoAudit[], direction: "asc" | "desc") {
   const sign = direction === "asc" ? 1 : -1;
@@ -100,7 +100,7 @@ export function sortAudits(audits: DemoAudit[], direction: "asc" | "desc") {
 // ---------- Calculations ----------
 /** Within one audit each product counts once; repeated rows merge their prices. */
 export function uniqueItems(audit: DemoAudit): Observation[] {
-  const merged = new Map<number, Observation>();
+  const merged = new Map<string, Observation>();
   for (const item of audit.items)
     merged.set(item.productId, { ...merged.get(item.productId), ...item });
   return [...merged.values()];
@@ -120,34 +120,41 @@ export function summarize(audits: DemoAudit[]) {
   };
 }
 
-export type ShareRow = { name: string; count: number; pct: number };
+export type ShareRow = { key: string; name: string; count: number; pct: number };
+// Identidad del fabricante o línea de cada observación, según la instantánea de su auditoría.
+const keyOf = (item: Observation, field: "manufacturer" | "line") =>
+  (field === "manufacturer" ? item.manufacturerKey : item.lineKey) ??
+  (productOf(item.productId) as any)?.[field + "Key"] ?? productOf(item.productId)?.[field] ?? "Sin catálogo";
 /** Share of observations by manufacturer or by line, over all filtered observations. */
 export function shareBy(audits: DemoAudit[], field: "manufacturer" | "line"): ShareRow[] {
   const counts = new Map<string, number>();
   let total = 0;
   for (const item of audits.flatMap(uniqueItems)) {
-    const name = productOf(item.productId)?.[field] ?? "Sin catálogo";
-    counts.set(name, (counts.get(name) ?? 0) + 1);
+    const key = keyOf(item, field);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
     total += 1;
   }
   return [...counts]
-    .map(([name, count]) => ({ name, count, pct: percent(count, total) }))
+    .map(([key, count]) => ({ key, name: entityLabel(field, key), count, pct: percent(count, total) }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 export type ProductShareRow = {
-  productId: number;
+  productId: string;
   label: string;
   manufacturer: string;
+  manufacturerKey: string;
   count: number;
   pct: number;
 };
 /** Share of each product inside one line; the denominator is always the whole line. */
 export function productShareInLine(audits: DemoAudit[], line: string) {
-  const counts = new Map<number, number>();
+  const counts = new Map<string, number>();
+  const makers = new Map<string, string>();
   let total = 0;
   for (const item of audits.flatMap(uniqueItems)) {
-    if (productOf(item.productId)?.line !== line) continue;
+    if (keyOf(item, "line") !== line) continue;
+    makers.set(item.productId, keyOf(item, "manufacturer"));
     counts.set(item.productId, (counts.get(item.productId) ?? 0) + 1);
     total += 1;
   }
@@ -157,7 +164,8 @@ export function productShareInLine(audits: DemoAudit[], line: string) {
       return {
         productId,
         label: product ? productLabel(product) : `Producto ${productId}`,
-        manufacturer: product?.manufacturer ?? "Sin catálogo",
+        manufacturerKey: makers.get(productId)!,
+        manufacturer: entityLabel("manufacturer", makers.get(productId)!),
         count,
         pct: percent(count, total),
       };
@@ -167,9 +175,11 @@ export function productShareInLine(audits: DemoAudit[], line: string) {
 }
 
 export type PriceRow = {
-  productId: number;
+  productId: string;
   line: string;
+  lineKey: string;
   manufacturer: string;
+  manufacturerKey: string;
   product: string;
 } & Record<PriceKind, number | null>;
 /**
@@ -178,10 +188,13 @@ export type PriceRow = {
  * establishment selected this is its latest observed price.
  */
 export function priceComparison(audits: DemoAudit[]): PriceRow[] {
-  const latest = new Map<number, Record<PriceKind, Map<string, number>>>();
+  const latest = new Map<string, Record<PriceKind, Map<string, number>>>();
+  // Fabricante y línea de la visita más reciente en que apareció el producto.
+  const current = new Map<string, Observation>();
   for (const audit of sortAudits(audits, "asc")) {
     const place = establishmentKey(audit.type, audit.establishmentId);
     for (const item of uniqueItems(audit)) {
+      current.set(item.productId, item);
       let entry = latest.get(item.productId);
       if (!entry) {
         entry = {
@@ -205,8 +218,10 @@ export function priceComparison(audits: DemoAudit[]): PriceRow[] {
       const product = productOf(productId);
       return {
         productId,
-        line: product?.line ?? "Sin catálogo",
-        manufacturer: product?.manufacturer ?? "Sin catálogo",
+        lineKey: keyOf(current.get(productId)!, "line"),
+        line: entityLabel("line", keyOf(current.get(productId)!, "line")),
+        manufacturerKey: keyOf(current.get(productId)!, "manufacturer"),
+        manufacturer: entityLabel("manufacturer", keyOf(current.get(productId)!, "manufacturer")),
         product: product ? productLabel(product) : `Producto ${productId}`,
         precio_mayorista_bs: average(entry.precio_mayorista_bs),
         precio_minorista_bs: average(entry.precio_minorista_bs),

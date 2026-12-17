@@ -15,6 +15,7 @@ import {
 } from "./ui-shim";
 import {
   departments,
+  entityLabel,
   establishmentTypes,
   municipalitiesOf,
   provincesOf,
@@ -165,7 +166,7 @@ function ExtraFields({
 }: {
   prefix: string;
   filters: AuditFilters;
-  auditors: string[];
+  auditors: {value:string;label:string}[];
   onChange: (next: AuditFilters) => void;
 }) {
   const set = <K extends keyof AuditFilters>(key: K, value: string) =>
@@ -212,7 +213,7 @@ function ExtraFields({
         value={filters.est ?? ""}
         options={establishmentOptions(filters).map((item) => ({
           value: item.key,
-          label: item.name,
+          label: item.label ?? item.name,
         }))}
         allLabel="Todos"
         onChange={(value) => set("est", value)}
@@ -230,9 +231,10 @@ function ExtraFields({
 }
 
 /** Text of each active filter, for the compact mobile summary. */
-function activeLabels(filters: AuditFilters) {
-  const place = allEstablishments.find((item) => item.key === filters.est)?.name;
-  return [filters.dep, filters.prov, filters.mun, filters.tipo, place, filters.auditor].filter(
+function activeLabels(filters: AuditFilters, auditors: {value:string;label:string}[]) {
+  const place = allEstablishments.find((item) => item.key === filters.est)?.label;
+  const name = (kind: string, key?: string) => (key ? entityLabel(kind, key) : undefined);
+  return [name("department", filters.dep), name("province", filters.prov), name("municipality", filters.mun), filters.tipo, place, auditors.find((a) => a.value === filters.auditor)?.label].filter(
     (item): item is string => Boolean(item),
   );
 }
@@ -243,12 +245,12 @@ export function AuditFiltersBar({
   onChange,
 }: {
   filters: AuditFilters;
-  auditors: string[];
+  auditors: {value:string;label:string}[];
   onChange: (next: AuditFilters) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<AuditFilters>(filters);
-  const labels = activeLabels(filters);
+  const labels = activeLabels(filters, auditors);
   const anyActive = Object.keys(filters).length > 0;
   return (
     <section className="filters-panel" aria-label="Filtros generales">

@@ -1,5 +1,6 @@
 // Con PGlite las operaciones se serializan en una sola conexión: estos casos solo
 // prueban concurrencia verdadera con TEST_DATABASE_URL (PostgreSQL real).
+import { png } from '../test-support/images.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +13,6 @@ import { postgresStore } from '../src/store.js';
 
 const skip = !realPostgres && 'requiere TEST_DATABASE_URL';
 const key = () => randomUUID().replaceAll('-', '');
-const png = Buffer.from('89504e470d0a1a0a01020304', 'hex');
 const count = async (db, sql, params) => (await db.query(sql, params)).rows[0].n;
 
 async function setup(t) {
@@ -52,13 +52,13 @@ test('ediciones simultáneas sobre la misma versión no se pisan', { skip }, asy
 test('adjuntos simultáneos no superan el límite ni se cuelan tras el envío', { skip }, async t => {
   const { db, actor, data } = await setup(t);
   const draft = await createAudit(db, actor, data.audit);
-  for (let version = 1; version <= 4; version++) await addAttachment(db, actor, draft.id, version, png, 'image/png');
-  const { ok } = split(await Promise.allSettled(Array.from({ length: 4 }, () => addAttachment(db, actor, draft.id, 5, png, 'image/png'))));
+  for (let version = 1; version <= 4; version++) await addAttachment(db, actor, draft.id, version, png(), 'image/png');
+  const { ok } = split(await Promise.allSettled(Array.from({ length: 4 }, () => addAttachment(db, actor, draft.id, 5, png(), 'image/png'))));
   assert.equal(ok.length, 1);
   assert.equal((await listAttachments(db, actor, draft.id)).length, 5);
 
   const other = await createAudit(db, actor, data.audit);
-  const race = await Promise.allSettled([submitAudit(db, actor, other.id, 1, key()), addAttachment(db, actor, other.id, 1, png, 'image/png')]);
+  const race = await Promise.allSettled([submitAudit(db, actor, other.id, 1, key()), addAttachment(db, actor, other.id, 1, png(), 'image/png')]);
   assert.equal(race.filter(r => r.status === 'fulfilled').length, 1);
   assert.equal(race.find(r => r.status === 'rejected').reason.status, 409);
 });

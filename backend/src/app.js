@@ -169,7 +169,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (!isAllowed({ actor, action: 'module.access', module: 'mercado' })) return reply(res, 403, { error: 'FORBIDDEN' });
         if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
         const parts = url.pathname.split('/'); const id = parts[6]; const action = parts[7];
-        if (req.method === 'GET' && !id) return reply(res, 200, await listAudits(db, actor, url.searchParams.get('cursor')));
+        if (req.method === 'GET' && !id) return reply(res, 200, await listAudits(db, actor, url.searchParams.get('cursor'), Object.fromEntries(['from','to','status','q','order','scope'].map(k => [k, url.searchParams.get(k)]))));
         if (req.method === 'GET' && id && !action) return reply(res, 200, { audit: await getAudit(db, actor, id) });
         if (['POST','PUT'].includes(req.method) && req.headers.origin !== origin) return reply(res, 403, { error: 'ORIGIN_INVALID' });
         if (req.method === 'POST' && !id || req.method === 'PUT' && id && !action) {
@@ -195,7 +195,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
       }
       return reply(res, 404, { error: 'NOT_FOUND' });
     } catch (error) {
-      if (error instanceof MarketError) return reply(res, error.status, { error: error.code });
+      if (error instanceof MarketError) return reply(res, error.status, { error: error.code, ...(error.rows ? { rows: error.rows } : {}) });
       // Solo tipo y código: los mensajes del motor pueden incluir datos capturados.
       process.stderr.write(`Error interno: ${req.method} ${error?.name ?? 'Error'} ${error?.code ?? ''}\n`);
       return reply(res, 500, { error: 'INTERNAL_ERROR' });

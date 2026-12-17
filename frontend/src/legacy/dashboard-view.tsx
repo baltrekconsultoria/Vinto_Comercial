@@ -69,24 +69,26 @@ export function DashboardView() {
   const totals = summarize(audits);
   const byManufacturer = shareBy(audits, "manufacturer");
   const byLine = shareBy(audits, "line");
-  const activeLine = byLine.some((row) => row.name === line) ? line : (byLine[0]?.name ?? "");
+  const activeLine = byLine.some((row) => row.key === line) ? line : (byLine[0]?.key ?? "");
+  const activeLineName = byLine.find((row) => row.key === activeLine)?.name ?? "";
   const inLine = productShareInLine(audits, activeLine);
   const lineRows = inLine.rows.filter(
     (row) =>
-      (!lineManufacturer || row.manufacturer === lineManufacturer) &&
+      (!lineManufacturer || row.manufacturerKey === lineManufacturer) &&
       (!lineProduct || String(row.productId) === lineProduct),
   );
   const narrowed = lineRows.length !== inLine.rows.length;
   const prices = priceComparison(audits);
   const priceRows = prices.filter(
     (row) =>
-      (!priceLine || row.line === priceLine) &&
-      (!priceManufacturer || row.manufacturer === priceManufacturer) &&
+      (!priceLine || row.lineKey === priceLine) &&
+      (!priceManufacturer || row.manufacturerKey === priceManufacturer) &&
       normalizeText(`${row.line} ${row.manufacturer} ${row.product}`).includes(
         normalizeText(priceText),
       ),
   );
-  const unique = (values: string[]) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
+  const unique = (pairs: [string, string][]) =>
+    [...new Map(pairs)].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
 
   const setFilters = (next: AuditFilters) =>
     void navigate({ to: "/dashboard", search: next, replace: true });
@@ -171,7 +173,7 @@ export function DashboardView() {
               <h3>Participación por producto dentro de una línea</h3>
               <p>
                 {activeLine
-                  ? `Porcentajes sobre las ${inLine.total} observaciones de ${activeLine}`
+                  ? `Porcentajes sobre las ${inLine.total} observaciones de ${activeLineName}`
                   : "Sin líneas observadas"}
                 {narrowed && " · se muestra solo una parte de la línea"}
               </p>
@@ -182,7 +184,7 @@ export function DashboardView() {
               id="linea-producto"
               label="Línea"
               value={activeLine}
-              options={byLine.map((row) => row.name)}
+              options={byLine.map((row) => ({ value: row.key, label: row.name }))}
               allLabel="Sin líneas"
               disabled={byLine.length === 0}
               onChange={(value) => {
@@ -195,7 +197,7 @@ export function DashboardView() {
               id="linea-fabricante"
               label="Fabricante"
               value={lineManufacturer}
-              options={unique(inLine.rows.map((row) => row.manufacturer))}
+              options={unique(inLine.rows.map((row) => [row.manufacturerKey, row.manufacturer]))}
               allLabel="Todos"
               onChange={(value) => {
                 setLineManufacturer(value);
@@ -207,7 +209,7 @@ export function DashboardView() {
               label="Producto"
               value={lineProduct}
               options={inLine.rows
-                .filter((row) => !lineManufacturer || row.manufacturer === lineManufacturer)
+                .filter((row) => !lineManufacturer || row.manufacturerKey === lineManufacturer)
                 .map((row) => ({ value: String(row.productId), label: row.label }))}
               allLabel="Todos"
               onChange={setLineProduct}
@@ -258,7 +260,7 @@ export function DashboardView() {
             id="precio-linea"
             label="Línea"
             value={priceLine}
-            options={unique(prices.map((row) => row.line))}
+            options={unique(prices.map((row) => [row.lineKey, row.line]))}
             allLabel="Todas"
             onChange={setPriceLine}
           />
@@ -266,7 +268,7 @@ export function DashboardView() {
             id="precio-fabricante"
             label="Fabricante"
             value={priceManufacturer}
-            options={unique(prices.map((row) => row.manufacturer))}
+            options={unique(prices.map((row) => [row.manufacturerKey, row.manufacturer]))}
             allLabel="Todos"
             onChange={setPriceManufacturer}
           />

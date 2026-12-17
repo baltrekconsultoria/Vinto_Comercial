@@ -1,3 +1,4 @@
+import { png } from '../../backend/test-support/images.js';
 import { strict as assert } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -20,7 +21,7 @@ try {
  const cats=await call('/modules/mercado/catalogs');assert.ok(cats.catalogs.products.some(p=>p.id===pr));
  const data={visitDate:'2026-12-14',departmentId:d,provinceId:p,municipalityId:m,establishmentId:e,items:[{productId:pr,consumer:'12.50'}]};
  const draft=(await call('/modules/mercado/audits','POST',data)).audit;
- const image=Buffer.from('89504e470d0a1a0a01020304','hex');const upload=await fetch(`${origin}/api/v1/modules/mercado/audits/${draft.id}/attachments`,{method:'POST',headers:{cookie,origin,'if-match':'1','content-type':'image/png'},body:image});assert.equal(upload.status,201);const v=(await upload.json()).version;
+ const image=png();const upload=await fetch(`${origin}/api/v1/modules/mercado/audits/${draft.id}/attachments`,{method:'POST',headers:{cookie,origin,'if-match':'1','content-type':'image/png'},body:image});assert.equal(upload.status,201);const v=(await upload.json()).version;
  const sent=await call(`/modules/mercado/audits/${draft.id}/submit`,'POST',null,{'if-match':String(v),'idempotency-key':'0123456789abcdef'});assert.equal(sent.audit.status,'ENVIADA');
  const list=await call('/modules/mercado/audits');assert.equal(list.items.length,1);const att=await call(`/modules/mercado/audits/${draft.id}/attachments`);assert.equal(att.items.length,1);
  console.log('Mercado HTTP PASS: catálogos, borrador, adjunto y envío');
