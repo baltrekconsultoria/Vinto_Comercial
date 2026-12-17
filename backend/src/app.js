@@ -4,7 +4,7 @@ import { isAllowed } from './authorization.js';
 import { getMarketCatalogs } from './market-catalogs.js';
 import { createAudit, listAudits, getAudit, updateAudit, submitAudit, MarketError } from './market-audits.js';
 import { listAttachments, getAttachment, addAttachment, deleteAttachment } from './market-attachments.js';
-import { saveCatalog, listCatalogAdmin } from './catalog-admin.js';
+import { saveCatalog, listCatalogAdmin, importCatalog } from './catalog-admin.js';
 
 const COOKIE = 'vinto_session';
 function cookieToken(header = '') {
@@ -15,9 +15,9 @@ function reply(res, status, body, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
   res.end(JSON.stringify(body));
 }
-async function readBody(req) {
+async function readBody(req, maxBytes = 4096) {
   let size = 0; const chunks = [];
-  for await (const part of req) { size += part.length; if (size > 4096) throw new Error('body'); chunks.push(part); }
+  for await (const part of req) { size += part.length; if (size > maxBytes) throw new Error('body'); chunks.push(part); }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
@@ -67,12 +67,21 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (!db) return reply(res, 503, { error: 'UNAVAILABLE' });
         return reply(res, 200, { catalogs: await getMarketCatalogs(db) });
       }
+      if (/^\/api\/v1\/admin\/catalogs\/[^/]+\/import$/.test(url.pathname) && req.method==='POST') {
+        const actor=await store.getSession(cookieToken(req.headers.cookie));if(!actor)return reply(res,401,{error:'UNAUTHENTICATED'});
+        if(!isAllowed({actor,action:'admin.catalogs'}) || !isAllowed({actor,action:'module.access',module:'mercado'}))return reply(res,403,{error:'FORBIDDEN'});
+        if(req.headers.origin!==origin)return reply(res,403,{error:'ORIGIN_INVALID'});if(!db)return reply(res,503,{error:'UNAVAILABLE'});
+        if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'CONTENT_TYPE'});
+        let data;try{data=await readBody(req,65536)}catch{return reply(res,400,{error:'INVALID_REQUEST'})}
+        if(!data || typeof data!=='object' || Array.isArray(data) || Object.keys(data).some(k=>k!=='rows'))return reply(res,422,{error:'INVALID_DATA'});
+        return reply(res,200,await importCatalog(db,actor,url.pathname.split('/')[5],data.rows,req.headers['idempotency-key']));
+      }
       if (/^\/api\/v1\/admin\/catalogs\/[^/]+(?:\/[^/]+)?$/.test(url.pathname) && ['GET','POST','PATCH'].includes(req.method)) {
         const actor=await store.getSession(cookieToken(req.headers.cookie));if(!actor)return reply(res,401,{error:'UNAUTHENTICATED'});
         if(!isAllowed({actor,action:'admin.catalogs'}) || !isAllowed({actor,action:'module.access',module:'mercado'}))return reply(res,403,{error:'FORBIDDEN'});
         if(!db)return reply(res,503,{error:'UNAVAILABLE'});
         const parts=url.pathname.split('/');const type=parts[5],id=parts[6];
-        if(req.method==='GET'&&!id)return reply(res,200,{items:await listCatalogAdmin(db,type)});
+        if(req.method==='GET'&&!id)return reply(res,200,await listCatalogAdmin(db,type,url.searchParams.get('cursor')));
         if(req.headers.origin!==origin)return reply(res,403,{error:'ORIGIN_INVALID'});
         if(req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json')return reply(res,415,{error:'CONTENT_TYPE'});
         if((req.method==='POST'&&id)||(req.method==='PATCH'&&!id))return reply(res,404,{error:'NOT_FOUND'});
@@ -131,3 +140,4 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
     } catch (error) { if (error instanceof MarketError) return reply(res, error.status, { error: error.code }); return reply(res, 500, { error: 'INTERNAL_ERROR' }); }
   });
 }
+

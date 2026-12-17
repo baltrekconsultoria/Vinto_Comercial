@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(status) { super(`HTTP ${status}`); this.status = status; }
+  constructor(status, code) { super(`HTTP ${status}`); this.status = status; this.code = code; }
 }
 
 async function request(path, options = {}) {
@@ -9,7 +9,7 @@ async function request(path, options = {}) {
     cache: 'no-store',
     headers: { Accept: 'application/json', ...options.headers },
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) { let body; try { body = await response.json(); } catch {} throw new ApiError(response.status, body?.error); }
   return response.json();
 }
 
@@ -33,6 +33,8 @@ export const market = {
   attachments: id => request(`/modules/mercado/audits/${id}/attachments`),
   upload: (id, version, file) => request(`/modules/mercado/audits/${id}/attachments`, { method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': file.type }, body: file }),
   removeAttachment: (id, version, fileId) => request(`/modules/mercado/audits/${id}/attachments/${fileId}`, { method: 'DELETE', headers: { 'If-Match': String(version) } }),
-  adminList: type => request(`/admin/catalogs/${type}`),
+  adminList: (type,cursor=null) => request(`/admin/catalogs/${type}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
   adminSave: (type, id, data) => request(`/admin/catalogs/${type}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
 };
+
+export const importCatalog = (type, rows, key) => request(`/admin/catalogs/${type}/import`, {method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':key}, body:JSON.stringify({rows})});
