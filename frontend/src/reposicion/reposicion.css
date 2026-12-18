@@ -1,0 +1,17 @@
+.rep-badge{display:inline-block;padding:.1rem .5rem;border-radius:.35rem;font-size:.75rem;font-weight:700;white-space:nowrap}
+.rep-CRITICO{background:#b42318;color:#fff}.rep-BAJO{background:#f5b301;color:#3a2a00}.rep-SUFICIENTE{background:#2f7d4f;color:#fff}.rep-SIN_PARAMETROS{background:#eef0ee;color:#566;border:1px solid #cfd6d0}
+.rep-PENDIENTE{background:#8a958d;color:#fff}.rep-EN_GESTION{background:#2c6fb7;color:#fff}.rep-EN_ESPERA{background:#b42318;color:#fff}.rep-ATENDIDO{background:#2f7d4f;color:#fff}.rep-NO_PROCEDE{background:#1b2b22;color:#fff}.rep-CLIENTE_NO_REQUIERE{background:#d9731a;color:#fff}
+.rep-calc{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center;margin-top:.6rem;padding:.5rem .7rem;background:#f1f4f0;border-radius:.5rem;font-size:.85rem}.rep-calc .rep-spacer{margin-left:auto}
+.rep-row-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:.75rem}
+@media(max-width:700px){.rep-row-grid{grid-template-columns:1fr 1fr}.rep-row-grid>:first-child{grid-column:1/-1}}
+.rep-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-bottom:.8rem}
+.rep-bulk{position:sticky;top:.5rem;z-index:5;display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:.6rem 0;padding:.7rem;background:#e7f0e9;border:1px solid #b9d0bf;border-radius:.6rem}
+.rep-lines{width:100%;border-collapse:collapse;font-size:.85rem}.rep-lines th,.rep-lines td{padding:.35rem .5rem;border-bottom:1px solid #e1e6e1;text-align:left}.rep-lines .num{text-align:right;font-variant-numeric:tabular-nums}
+.rep-audit-row{cursor:pointer}.rep-audit-row:hover{background:#f4f7f3}
+.rep-history{margin:.3rem 0 0;padding-left:1rem;font-size:.8rem}
+.rep-params td input{width:5.5rem}
+.rep-scroll{overflow-x:auto;max-width:100%}
+.rep-lines{table-layout:auto}.rep-lines th{font-size:.78rem}.rep-lines select{max-width:9.5rem}
+.rep-detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem}
+.rep-dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem .9rem;margin:0;font-size:.85rem}.rep-dl dt{color:#566}.rep-dl dd{margin:0;font-variant-numeric:tabular-nums}
+.rep-audit-row td{white-space:nowrap}

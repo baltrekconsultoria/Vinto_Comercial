@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:integration": "node e2e/http-integration.mjs",
     "test:market-integration": "node e2e/market-integration.mjs",
-    "test:canal-integration": "node e2e/canal-integration.mjs"
+    "test:canal-integration": "node e2e/canal-integration.mjs",
+    "test:reposicion-integration": "node e2e/reposicion-integration.mjs"
   },
   "dependencies": {
     "date-fns": "4.4.0",
