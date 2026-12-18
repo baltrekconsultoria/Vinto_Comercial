@@ -52,6 +52,26 @@ export const canal = {
   attachmentUrl: (id, fileId) => `/api/v1${base}/audits/${id}/attachments/${fileId}`,
 };
 
+// Reposición Canal Moderno: mismas rutas de registro, más gestión por línea y parámetros de inventario.
+const rbase = '/modules/reposicion';
+export const reposicion = {
+  catalogs: () => request(`${rbase}/catalogs`),
+  list: (cursor = null, filters = {}) => { const query = new URLSearchParams(Object.entries({ ...filters, cursor }).filter(([, v]) => v)).toString(); return request(`${rbase}/audits${query ? `?${query}` : ''}`); },
+  get: id => request(`${rbase}/audits/${id}`),
+  create: data => request(`${rbase}/audits`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+  update: (id, version, data) => request(`${rbase}/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),
+  submit: (id, version, key) => request(`${rbase}/audits/${id}/submit`, { method: 'POST', headers: { 'If-Match': String(version), 'Idempotency-Key': key } }),
+  attachments: id => request(`${rbase}/audits/${id}/attachments`),
+  upload: (id, version, file) => request(`${rbase}/audits/${id}/attachments`, { method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': file.type }, body: file }),
+  removeAttachment: (id, version, fileId) => request(`${rbase}/audits/${id}/attachments/${fileId}`, { method: 'DELETE', headers: { 'If-Match': String(version) } }),
+  attachmentUrl: (id, fileId) => `/api/v1${rbase}/audits/${id}/attachments/${fileId}`,
+  history: id => request(`${rbase}/audits/${id}/management`),
+  changeManagement: (data, key) => request(`${rbase}/management`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(data) }),
+  params: () => request('/admin/reposicion/params'),
+  saveProduct: (productId, data) => request(`/admin/reposicion/products/${productId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+  saveParam: (productId, departmentId, data) => request(`/admin/reposicion/products/${productId}/params/${departmentId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+};
+
 export const importCatalog = (type, rows, key) => request(`/admin/catalogs/${type}/import`, {method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':key}, body:JSON.stringify({rows})});
 
 const json = (method, body, headers = {}) => ({ method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });

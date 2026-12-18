@@ -47,5 +47,6 @@ jobs:
           npm run test:integration --prefix frontend
           npm run test:market-integration --prefix frontend
           npm run test:canal-integration --prefix frontend
+          npm run test:reposicion-integration --prefix frontend
         env:
           TEST_DATABASE_URL: postgresql://vinto_test@localhost:5432/vinto_test
