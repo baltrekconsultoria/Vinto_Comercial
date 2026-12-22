@@ -9,6 +9,7 @@ export interface FilaProductoFormulario {
   fabricanteId: string;
   lineaId: string;
   productoId: string;
+  formatoId: string;
   precio: string;
   frentes: string;
 }
@@ -28,7 +29,7 @@ export interface FormularioAuditoria {
 
 export type CampoGeneral =
   "auditorId" | "fecha" | "departamentoId" | "provinciaId" | "municipioId" | "cadenaId" | "salaId";
-export type CampoFila = "fabricanteId" | "lineaId" | "productoId" | "precio" | "frentes";
+export type CampoFila = "fabricanteId" | "lineaId" | "productoId" | "formatoId" | "precio" | "frentes";
 
 export interface ErroresAuditoria {
   campos: Partial<Record<CampoGeneral, string>>;
@@ -45,6 +46,7 @@ export function nuevaFila(): FilaProductoFormulario {
     fabricanteId: "",
     lineaId: "",
     productoId: "",
+    formatoId: "",
     precio: "",
     frentes: "",
   };
@@ -84,6 +86,7 @@ export function aFormulario(a: Auditoria, catalogos: Catalogos): FormularioAudit
         fabricanteId: producto?.fabricanteId ?? "",
         lineaId: producto?.lineaId ?? "",
         productoId: producto ? o.productoId : "",
+        formatoId: o.formatoId ?? "",
         precio: o.precio === null ? "" : String(o.precio).replace(".", ","),
         frentes: o.frentes === null ? "" : String(o.frentes),
       };
@@ -120,13 +123,14 @@ export function aDatos(f: FormularioAuditoria): DatosAuditoria {
     observaciones: f.observaciones.trim(),
     fotos: f.fotos,
     productos: f.productos
-      .filter((fila) => fila.productoId || fila.frentes.trim() || fila.precio.trim())
+      .filter((fila) => fila.productoId || fila.formatoId || fila.frentes.trim() || fila.precio.trim())
       .map((fila) => {
         const frentes = interpretarFrentes(fila.frentes);
         const precio = interpretarPrecio(fila.precio);
         return {
           id: fila.id,
           productoId: fila.productoId,
+          formatoId: fila.formatoId,
           frentes: frentes === "invalido" ? null : frentes,
           precio: precio === "invalido" ? null : precio,
         };
@@ -199,6 +203,10 @@ export function validarParaEnvio(f: FormularioAuditoria, catalogos: Catalogos): 
     if (!fila.productoId || !producto) e.productoId = "Seleccione el producto.";
     else if (producto.fabricanteId !== fila.fabricanteId || producto.lineaId !== fila.lineaId) {
       e.productoId = "El producto no corresponde al fabricante y la línea seleccionados.";
+    }
+    if (!fila.formatoId) e.formatoId = "Seleccione el formato.";
+    else if (!indice.formatos.get(fila.formatoId)?.activo) {
+      e.formatoId = "El formato elegido fue desactivado. Seleccione otro para enviar.";
     }
     if (fila.frentes.trim() === "") e.frentes = "Ingrese el número de frentes (0 si no hay exhibición).";
     if (Object.keys(e).length > 0) errores.filas[fila.id] = e;

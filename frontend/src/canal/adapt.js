@@ -20,6 +20,7 @@ export function adaptAudit(a) {
     productos: (d.items ?? []).map((i, n) => ({
       id: `${a.id}-${n}`,
       productoId: i.productId || '',
+      formatoId: i.formatId || '',
       frentes: i.fronts === '' || i.fronts == null ? null : Number(i.fronts),
       precio: i.price ? Number(i.price) : null,
     })),
@@ -36,7 +37,7 @@ export function adaptAudit(a) {
  * conserva en su instantánea los nombres que tenía al enviarse.
  */
 export function buildCatalogs(api, audits = []) {
-  const maps = Object.fromEntries(['departamentos', 'provincias', 'municipios', 'cadenas', 'salas', 'fabricantes', 'lineas', 'productos'].map(k => [k, new Map()]));
+  const maps = Object.fromEntries(['departamentos', 'provincias', 'municipios', 'cadenas', 'salas', 'fabricantes', 'lineas', 'productos', 'formatos'].map(k => [k, new Map()]));
   const put = (key, item) => { if (item.id && !maps[key].has(item.id)) maps[key].set(item.id, item); };
   for (const x of api.departments ?? []) put('departamentos', { id: x.id, nombre: x.name, activo: true });
   for (const x of api.provinces ?? []) put('provincias', { id: x.id, nombre: x.name, activo: true, departamentoId: x.departmentId });
@@ -46,6 +47,7 @@ export function buildCatalogs(api, audits = []) {
   for (const x of api.manufacturers ?? []) put('fabricantes', { id: x.id, nombre: x.name, activo: true, esVinto: x.kind === 'PROPIO' });
   for (const x of api.lines ?? []) put('lineas', { id: x.id, nombre: x.name, activo: true });
   for (const x of api.products ?? []) put('productos', { id: x.id, nombre: x.name, codigo: x.code ?? '', activo: true, fabricanteId: x.manufacturerId, lineaId: x.lineId, presentacion: '' });
+  for (const x of api.formats ?? []) put('formatos', { id: x.id, nombre: x.name, activo: x.active !== false });
   for (const a of audits) {
     const s = a.snapshot; if (!s) continue;
     const st = s.store ?? {};
@@ -73,6 +75,7 @@ export function buildCatalogs(api, audits = []) {
     cadenas: named(lists.cadenas), fabricantes: named(lists.fabricantes), lineas: named(lists.lineas),
     salas: named(lists.salas, s => chainName.get(s.cadenaId)),
     productos: named(lists.productos, p => p.codigo),
+    formatos: named(lists.formatos),
     auditores: auditores.map(a => ({ id: a.id, nombre: authorLabels.get(a.id), activo: true })),
   };
 }

@@ -5,6 +5,7 @@ import Canal from './Canal.jsx';
 
 const response = (status, value) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
 const catalogs = {
+  formats: [{ id: 'f1', name: '4*12', active: true }, { id: 'f2', name: '6*8', active: true }, { id: 'f0', name: '2*24', active: false }],
   departments: [{ id: 'd', name: 'Cochabamba' }], provinces: [{ id: 'p', name: 'Cercado', departmentId: 'd' }], municipalities: [{ id: 'm', name: 'Cochabamba', provinceId: 'p' }],
   chains: [{ id: 'h', name: 'HIPERMAXI' }, { id: 'i', name: 'ICNORTE' }, { id: 'x', name: 'FIDASUR' }],
   stores: [{ id: 's1', name: 'HP - SALA PRADO', chainId: 'h', municipalityId: 'm' }, { id: 's2', name: 'IC - AMERICA', chainId: 'i', municipalityId: 'm' }],
@@ -51,9 +52,10 @@ test('captura: la sala depende de cadena y municipio; frentes 0 es válido y el 
   expect(await screen.findByText(/Ingrese el número de frentes/)).toBeInTheDocument();
   expect(state.calls.some(([m]) => m === 'POST')).toBe(false);
   await p.type(screen.getByLabelText(/Frentes/), '0');
+  await p.selectOptions(screen.getByLabelText(/Formato/), 'f1');
   await p.click(screen.getByRole('button', { name: 'Enviar auditoría' }));
-  await screen.findByText('Auditoría enviada.');
-  expect(state.audit.data).toMatchObject({ visitDate: '2026-12-14', chainId: 'h', storeId: 's1', items: [{ productId: 'p1', fronts: '0', price: '' }] });
+  await screen.findByRole('dialog', { name: 'Auditoría enviada' });
+  expect(state.audit.data).toMatchObject({ visitDate: '2026-12-14', chainId: 'h', storeId: 's1', items: [{ productId: 'p1', formatId: 'f1', fronts: '0', price: '' }] });
   expect(Object.keys(state.audit.data)).not.toContain('auditorId'); // el auditor sale de la sesión
 });
 
@@ -67,7 +69,7 @@ test('precio con coma se normaliza y un precio cero se rechaza; el borrador acep
   expect(await screen.findByText(/mayor que 0/)).toBeInTheDocument();
   await p.clear(screen.getByLabelText(/Precio/)); await p.type(screen.getByLabelText(/Precio/), '53,5');
   await p.click(screen.getByRole('button', { name: 'Guardar borrador' }));
-  await screen.findByText('Borrador guardado.');
+  await screen.findByRole('dialog', { name: 'Borrador guardado' });
   expect(state.audit.data.items[0]).toMatchObject({ productId: 'p2', fronts: '3', price: '53.5' });
   expect(state.audit.data.storeId).toBe(''); // el borrador no exige la visita completa
 });

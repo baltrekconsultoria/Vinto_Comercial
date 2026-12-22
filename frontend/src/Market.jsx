@@ -16,6 +16,7 @@ const definitions = {
   lines: { label: 'Líneas', fields: [['name','Nombre']] },
   chains: { label: 'Cadenas', fields: [['name','Nombre']] },
   stores: { label: 'Salas', fields: [['name','Nombre'],['chainId','Cadena','chains'],['municipalityId','Municipio','municipalities']] },
+  formats: { label: 'Formatos', fields: [['name','Nombre']] },
   products: { label: 'Productos', fields: [['name','Nombre'],['code','Código (opcional)'],['manufacturerId','Fabricante','manufacturers'],['lineId','Línea','lines']] },
 };
 const kinds = { establishmentKind: [{id:'MERCADO',name:'Mercado'},{id:'DISTRIBUIDOR',name:'Distribuidor'}], manufacturerKind: [{id:'PROPIO',name:'Propio'},{id:'COMPETIDOR',name:'Competidor'},{id:'PENDIENTE',name:'Pendiente'}] };

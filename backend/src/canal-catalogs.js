@@ -1,5 +1,7 @@
 /** Catálogos activos de Canal Moderno. Fabricantes, líneas y productos son los mismos de Mercado. */
 const queries = {
+  // Incluye los desactivados (con su marca): un borrador puede conservar uno y la pantalla debe nombrarlo.
+  formats: 'SELECT id, name, active FROM canal_formats ORDER BY name, id',
   departments: 'SELECT id, name FROM geo_departments WHERE active = true ORDER BY name, id',
   provinces: 'SELECT p.id, p.name, p.department_id AS "departmentId" FROM geo_provinces p JOIN geo_departments d ON d.id=p.department_id WHERE p.active=true AND d.active=true ORDER BY p.name, p.id',
   municipalities: 'SELECT m.id, m.name, m.province_id AS "provinceId" FROM geo_municipalities m JOIN geo_provinces p ON p.id=m.province_id JOIN geo_departments d ON d.id=p.department_id WHERE m.active=true AND p.active=true AND d.active=true ORDER BY m.name, m.id',

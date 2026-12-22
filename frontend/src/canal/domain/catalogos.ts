@@ -4,6 +4,7 @@ import type {
   Catalogos,
   Departamento,
   Fabricante,
+  Formato,
   Linea,
   Municipio,
   Producto,
@@ -21,6 +22,7 @@ export interface IndiceCatalogos {
   fabricantes: Map<string, Fabricante>;
   lineas: Map<string, Linea>;
   productos: Map<string, Producto>;
+  formatos: Map<string, Formato>;
 }
 
 const porId = <T extends { id: string }>(lista: T[]) => new Map(lista.map((e) => [e.id, e]));
@@ -36,6 +38,7 @@ export function indexarCatalogos(c: Catalogos): IndiceCatalogos {
     fabricantes: porId(c.fabricantes),
     lineas: porId(c.lineas),
     productos: porId(c.productos),
+    formatos: porId(c.formatos ?? []),
   };
 }
 

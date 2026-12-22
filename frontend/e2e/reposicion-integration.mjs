@@ -9,7 +9,7 @@ import { postgresStore } from '../../backend/src/store.js';
 import { hashPassword } from '../../backend/src/password.js';
 const origin='http://127.0.0.1:4173',db=await createTestDb();let backend,vite;
 try {
- for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql','004_mercado_attachments.sql','005_catalog_admin.sql','006_catalog_import.sql','008_canal_moderno.sql','009_reposicion.sql'])await db.exec(await readFile(new URL(`../../backend/migrations/${f}`,import.meta.url),'utf8'));
+ for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql','004_mercado_attachments.sql','005_catalog_admin.sql','006_catalog_import.sql','008_canal_moderno.sql','009_reposicion.sql','010_canal_formats.sql'])await db.exec(await readFile(new URL(`../../backend/migrations/${f}`,import.meta.url),'utf8'));
  const id=randomUUID();await db.query('INSERT INTO users(id,login,name,password_hash,role) VALUES ($1,$2,$3,$4,$5)',[id,'tester','Prueba',await hashPassword('clave-de-prueba-segura'),'ADMIN']);await db.query('INSERT INTO user_modules(user_id,module) VALUES($1,$2)',[id,'reposicion']);
  backend=await createApp({store:postgresStore(db),db,origin,secureCookies:false});await new Promise((resolve,reject)=>backend.once('error',reject).listen(3001,'127.0.0.1',resolve));
  vite=await createVite({configFile:new URL('../vite.config.js',import.meta.url).pathname,server:{host:'127.0.0.1',port:4173,strictPort:true},optimizeDeps:{noDiscovery:true}});await vite.listen();

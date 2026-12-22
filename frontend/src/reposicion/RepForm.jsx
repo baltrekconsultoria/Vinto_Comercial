@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { reposicion as api } from '../api.js';
 import { computeInventory } from './inventory.js';
+import SaveDialog from '../SaveDialog.jsx';
 import { INV_LABEL, GES_LABEL, dayText, emptyForm, emptyRow, fmt, fromApi, parsePrice, parseQuantity, toApi, validate } from './domain.js';
 import '../canal/canal.css';
 import './reposicion.css';
@@ -25,11 +26,11 @@ export default function RepForm({ record: initial, user, catalogs, onBack, onSav
   const [record, setRecord] = useState(initial);
   const readonly = !!record && (record.status === 'ENVIADA' || record.createdBy !== user.id);
   const [form, setForm] = useState(() => initial ? fromApi(initial.data) : emptyForm());
-  const [errors, setErrors] = useState(null), [files, setFiles] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const submitKey = useRef(null);
+  const [errors, setErrors] = useState(null), [files, setFiles] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(null);
+  const submitKey = useRef(null), inFlight = useRef(false);
   useEffect(() => { if (record?.id) api.attachments(record.id).then(r => setFiles(r.items)).catch(e => setError(failure(e))); }, [record?.id]);
   const fail = e => { if (e.status === 401) onExpired(); else setError(failure(e)); };
-  const set = patch => { setForm(f => ({ ...f, ...patch })); submitKey.current = null; setNotice(''); };
+  const set = patch => { setForm(f => ({ ...f, ...patch })); submitKey.current = null; };
   const setRow = (id, row) => set({ rows: form.rows.map(r => r.id === id ? row : r) });
   const products = useMemo(() => [...catalogs.products].sort(byName), [catalogs]);
   const params = useMemo(() => new Map(catalogs.params.map(p => [`${p.productId}:${p.departmentId}`, p])), [catalogs]);
@@ -43,19 +44,21 @@ export default function RepForm({ record: initial, user, catalogs, onBack, onSav
   }
   async function save() {
     const e = validate(form, false); setErrors(e); if (e.count) return;
-    setBusy(true); setError('');
-    try { await persist(); setNotice('Borrador guardado.'); onSaved(); } catch (err) { fail(err); } finally { setBusy(false); }
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true); setError('');
+    try { await persist(); setSaved('borrador'); onSaved(); } catch (err) { fail(err); } finally { inFlight.current = false; setBusy(false); }
   }
   async function send() {
     const e = validate(form, true); setErrors(e); if (e.count) return;
+    if (inFlight.current) return;
     if (!window.confirm('Al enviar no podrás modificar este registro. ¿Deseas continuar?')) return;
-    setBusy(true); setError('');
+    inFlight.current = true; setBusy(true); setError('');
     try {
       let current = record; if (!current || !submitKey.current) current = await persist();
       if (!submitKey.current) submitKey.current = crypto.randomUUID().replaceAll('-', '');
       const response = await api.submit(current.id, current.version, submitKey.current);
-      setRecord(response.audit); setNotice('Registro enviado. Todos los productos inician en Pendiente.'); onSaved();
-    } catch (err) { fail(err); } finally { setBusy(false); }
+      setRecord(response.audit); setSaved('enviada'); onSaved();
+    } catch (err) { fail(err); } finally { inFlight.current = false; setBusy(false); }
   }
   async function upload(ev) {
     const file = ev.target.files?.[0]; ev.target.value = ''; if (!file || !record) return; setBusy(true); setError('');
@@ -66,13 +69,16 @@ export default function RepForm({ record: initial, user, catalogs, onBack, onSav
     try { const r = await api.removeAttachment(record.id, record.version, id); setRecord({ ...record, version: r.version }); setFiles(files.filter(f => f.id !== id)); submitKey.current = null; } catch (err) { fail(err); } finally { setBusy(false); }
   }
 
-  if (readonly) return <Detail record={record} files={files} onBack={onBack} notice={notice} catalogs={catalogs}/>;
+  // Reposición llama «registro» a lo que envía; la lista de destino conserva el título «Mis auditorías».
+  const dialog = saved && <SaveDialog kind={saved} onContinue={() => setSaved(null)} onGoToList={onBack}
+    title={saved === 'enviada' ? 'Registro enviado' : 'Borrador guardado'}
+    message={saved === 'enviada' ? 'El registro quedó cerrado y aparece como Enviada en «Mis auditorías». Todos los productos inician en Pendiente.' : 'Puedes continuarlo desde «Mis auditorías» y enviarlo cuando esté completo.'}/>;
+  if (readonly) return <>{dialog}<Detail record={record} files={files} onBack={onBack} catalogs={catalogs}/></>;
   const c = errors?.fields ?? {}, rowErrors = errors?.rows ?? {};
   const noStores = form.chainId && form.municipalityId && !stores.length;
   return <section className="canal-form"><button className="text-button" onClick={onBack}>← Volver a mis registros</button>
     <div className="market-heading"><h2>Reposición Canal Moderno</h2><p>{record ? 'Editando borrador guardado.' : 'Registra el inventario por sala. El estado se calcula al enviar.'}</p></div>
     {errors?.count > 0 && <p className="error" role="alert">{errors.count === 1 ? 'Revisa 1 campo marcado.' : `Revisa ${errors.count} campos marcados.`}</p>}
-    {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
     <fieldset disabled={busy} className="market-panel"><legend>Datos de la visita</legend><div className="market-grid">
       <Field id="r-fecha" label="Fecha" required error={c.date}><input id="r-fecha" type="date" value={form.date} onChange={e => set({ date: e.target.value })}/></Field>
       <Choice id="r-dep" label="Departamento" value={form.departmentId} error={c.departmentId} onChange={v => set({ departmentId: v, provinceId: '', municipalityId: '', storeId: '' })}>{opt(catalogs.departments)}</Choice>
@@ -96,7 +102,9 @@ export default function RepForm({ record: initial, user, catalogs, onBack, onSav
       {record ? <label className="market-field">Agregar fotografía<input type="file" accept="image/png,image/jpeg" onChange={upload}/></label> : <p>Guarda primero el borrador para adjuntar fotografías.</p>}
     </fieldset>
     {files.length > 0 && <div className="market-panel"><h3>Fotografías</h3>{files.map((f, i) => <p key={f.id}><a href={api.attachmentUrl(record.id, f.id)}>Descargar fotografía {i + 1}</a><button className="text-button" disabled={busy} onClick={() => remove(f.id)}>Quitar</button></p>)}</div>}
+    {error && <p className="error" role="alert">{error}</p>}
     <div className="form-actions"><button className="secondary" disabled={busy} onClick={save}>Guardar borrador</button><button className="primary" disabled={busy} onClick={send}>Enviar registro</button></div>
+    {dialog}
   </section>;
 }
 
@@ -122,12 +130,11 @@ function Row({ n, row, products, used, errors, departmentId, params, onChange, o
 }
 
 /** Registro enviado, o borrador de otra persona: solo lectura, con los valores congelados al enviar. */
-function Detail({ record, files, onBack, notice, catalogs }) {
+function Detail({ record, files, onBack, catalogs }) {
   const s = record.snapshot, d = record.data, names = new Map((s?.products ?? []).map(p => [p.id, p]));
   const store = s?.store ?? catalogs.stores.find(x => x.id === d.storeId);
   return <section><button className="text-button" onClick={onBack}>← Volver a mis registros</button>
     <div className="market-heading"><h2>Detalle de reposición{s?.number ? ` ${s.number}` : ''}</h2><p>{record.status === 'ENVIADA' ? 'Enviado' : 'Borrador (solo lectura)'} · visita {dayText(d.visitDate)}{record.submittedAt && ` · enviado ${new Date(record.submittedAt).toLocaleString('es-BO')}`}{record.creatorName && ` · ${record.creatorName}`}</p></div>
-    {notice && <p className="success" role="status">{notice}</p>}
     <div className="market-panel"><h3>Información general de la visita</h3><p>{store ? `${store.chain ?? ''}${store.chain ? ' · ' : ''}${store.name}` : 'Sin sala'}</p>{s?.store && <p>{store.municipality}, {store.province}, {store.department}</p>}<p>{d.notes || 'Sin observaciones.'}</p></div>
     <div className="market-panel"><h3>Productos observados</h3><div className="table-wrap rep-scroll"><table className="rep-lines"><thead><tr><th>Producto</th><th className="num">Packs góndola</th><th className="num">Jabas almacén</th><th className="num">Packs/jaba</th><th className="num">Jabas totales</th><th className="num">Mín / Máx</th><th>Inventario</th><th>Gestión</th><th className="num">Precio (Bs)</th></tr></thead>
       <tbody>{(d.items ?? []).map((i, n) => { const p = names.get(i.productId), m = record.management?.[i.productId]; return <tr key={n}><td>{p ? (p.code ? `${p.code} – ${p.name}` : p.name) : 'Producto'}</td><td className="num">{fmt(i.packs)}</td><td className="num">{fmt(i.crates)}</td><td className="num">{fmt(p?.packsPerCrate)}</td><td className="num">{fmt(p?.total)}</td><td className="num">{p?.min != null ? `${fmt(p.min)} / ${fmt(p.max)}` : '—'}</td><td>{p ? <InvBadge value={p.inventory}/> : '—'}</td><td>{record.status === 'ENVIADA' ? <GesBadge value={m?.state ?? 'PENDIENTE'}/> : '—'}</td><td className="num">{i.price ? fmt(i.price) : '—'}</td></tr>; })}</tbody></table></div></div>

@@ -22,9 +22,10 @@ async function world(t) {
   const line = await add('lines', { name: 'PAPEL HIGIENICO' });
   const p1 = await add('products', { name: 'PERLITA PLUS 4*12', code: '10347', manufacturerId: vinto, lineId: line });
   const p2 = await add('products', { name: 'COPELME 3D 4*12', manufacturerId: copelme, lineId: line });
+  const fmt = await add('formats', { name: '4*12' });
   const base = { visitDate: '2026-12-10', departmentId: d, provinceId: p, municipalityId: m, chainId: hm, storeId: prado };
-  const draft = (who, extra = {}) => createAudit(db, who, { ...base, items: [{ productId: p1, fronts: '3', price: '53.5' }, { productId: p2, fronts: '0' }], ...extra });
-  return { db, admin, op, other, boss, add, ids: { d, p, m, m2, hm, ic, prado, sacaba, vinto, copelme, line, p1, p2 }, base, draft };
+  const draft = (who, extra = {}) => createAudit(db, who, { ...base, items: [{ productId: p1, formatId: fmt, fronts: '3', price: '53.5' }, { productId: p2, formatId: fmt, fronts: '0' }], ...extra });
+  return { db, admin, op, other, boss, add, ids: { d, p, m, m2, hm, ic, prado, sacaba, vinto, copelme, line, p1, p2, fmt }, base, draft };
 }
 const code = async (promise) => promise.then(() => null, e => e.code ?? e.message);
 
@@ -32,27 +33,27 @@ test('borrador incompleto permitido; envío exige datos y frentes (0 permitido);
   const { db, op, base, ids } = await world(t);
   const empty = await createAudit(db, op, {});
   assert.equal(await code(submitAudit(db, op, empty.id, 1, 'clave-de-envio-0001')), 'REQUIRED_FIELDS');
-  const noFronts = await createAudit(db, op, { ...base, items: [{ productId: ids.p1 }] });
+  const noFronts = await createAudit(db, op, { ...base, items: [{ productId: ids.p1, formatId: ids.fmt }] });
   assert.equal(await code(submitAudit(db, op, noFronts.id, 1, 'clave-de-envio-0002')), 'REQUIRED_FIELDS');
   const none = await createAudit(db, op, { ...base, items: [] });
   assert.equal(await code(submitAudit(db, op, none.id, 1, 'clave-de-envio-0003')), 'REQUIRED_FIELDS');
-  const ok = await createAudit(db, op, { ...base, items: [{ productId: ids.p1, fronts: '0' }] });
+  const ok = await createAudit(db, op, { ...base, items: [{ productId: ids.p1, formatId: ids.fmt, fronts: '0' }] });
   const sent = await submitAudit(db, op, ok.id, 1, 'clave-de-envio-0004');
   assert.equal(sent.status, 'ENVIADA');
   for (const bad of [{ price: '0' }, { price: '-1' }, { price: '1.234' }, { price: 'abc' }, { fronts: '-1' }, { fronts: '1.5' }, { fronts: 'x' }, { fronts: 3 }]) {
-    assert.match(await code(createAudit(db, op, { ...base, items: [{ productId: ids.p1, fronts: '1', ...bad }] })), /^INVALID_(PRICE|FRONTS)$/, JSON.stringify(bad));
+    assert.match(await code(createAudit(db, op, { ...base, items: [{ productId: ids.p1, formatId: ids.fmt, fronts: '1', ...bad }] })), /^INVALID_(PRICE|FRONTS)$/, JSON.stringify(bad));
   }
-  assert.equal(await code(createAudit(db, op, { ...base, items: [{ productId: ids.p1 }, { productId: ids.p1 }] })), 'DUPLICATE_PRODUCT');
+  assert.equal(await code(createAudit(db, op, { ...base, items: [{ productId: ids.p1, formatId: ids.fmt }, { productId: ids.p1, formatId: ids.fmt }] })), 'DUPLICATE_PRODUCT');
   assert.equal(await code(createAudit(db, op, { ...base, auditorId: 'x' })), 'INVALID_DATA');
 });
 
 test('la sala debe corresponder a cadena y municipio; el envío congela identificadores y nombres', async t => {
   const { db, op, base, ids, add, admin } = await world(t);
-  const wrongChain = await createAudit(db, op, { ...base, chainId: ids.ic, items: [{ productId: ids.p1, fronts: '1' }] });
+  const wrongChain = await createAudit(db, op, { ...base, chainId: ids.ic, items: [{ productId: ids.p1, formatId: ids.fmt, fronts: '1' }] });
   assert.equal(await code(submitAudit(db, op, wrongChain.id, 1, 'clave-de-envio-0010')), 'INVALID_STORE');
-  const wrongMuni = await createAudit(db, op, { ...base, municipalityId: ids.m2, items: [{ productId: ids.p1, fronts: '1' }] });
+  const wrongMuni = await createAudit(db, op, { ...base, municipalityId: ids.m2, items: [{ productId: ids.p1, formatId: ids.fmt, fronts: '1' }] });
   assert.equal(await code(submitAudit(db, op, wrongMuni.id, 1, 'clave-de-envio-0011')), 'INVALID_STORE');
-  const a = await createAudit(db, op, { ...base, items: [{ productId: ids.p1, fronts: '4', price: '10' }, { productId: ids.p2, fronts: '0' }] });
+  const a = await createAudit(db, op, { ...base, items: [{ productId: ids.p1, formatId: ids.fmt, fronts: '4', price: '10' }, { productId: ids.p2, formatId: ids.fmt, fronts: '0' }] });
   const sent = await submitAudit(db, op, a.id, 1, 'clave-de-envio-0012');
   assert.equal(sent.snapshot.store.chain, 'HIPERMAXI');
   assert.equal(sent.snapshot.store.chainId, ids.hm);
@@ -63,7 +64,7 @@ test('la sala debe corresponder a cadena y municipio; el envío congela identifi
   assert.equal((await getAudit(db, op, a.id)).snapshot.store.name, 'HP - SALA PRADO');
   // Una sala inactiva ya no permite enviar.
   await saveCatalog(db, admin, 'stores', ids.sacaba, { active: false });
-  const inactive = await createAudit(db, op, { ...base, municipalityId: ids.m2, storeId: ids.sacaba, items: [{ productId: ids.p1, fronts: '1' }] });
+  const inactive = await createAudit(db, op, { ...base, municipalityId: ids.m2, storeId: ids.sacaba, items: [{ productId: ids.p1, formatId: ids.fmt, fronts: '1' }] });
   assert.equal(await code(submitAudit(db, op, inactive.id, 1, 'clave-de-envio-0013')), 'INVALID_STORE');
 });
 
@@ -93,7 +94,7 @@ test('permisos: cada quien edita lo suyo; supervisor/administrador consultan sin
 
 test('lista con filtros, búsqueda por cadena/sala/municipio, orden y paginación', async t => {
   const { db, op, boss, base, ids } = await world(t);
-  const mk = (date, extra = {}) => createAudit(db, op, { ...base, visitDate: date, items: [{ productId: ids.p1, fronts: '1' }], ...extra });
+  const mk = (date, extra = {}) => createAudit(db, op, { ...base, visitDate: date, items: [{ productId: ids.p1, formatId: ids.fmt, fronts: '1' }], ...extra });
   const a = await mk('2026-12-01'), b = await mk('2026-12-10', { storeId: ids.sacaba, municipalityId: ids.m2 });
   await submitAudit(db, op, a.id, 1, 'clave-de-envio-0030');
   const list = filters => listAudits(db, boss, null, { scope: 'all', ...filters }).then(r => r.items.map(x => x.id));

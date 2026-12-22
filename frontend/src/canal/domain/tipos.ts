@@ -12,6 +12,8 @@ export type Auditor = ElementoCatalogo;
 export type Departamento = ElementoCatalogo;
 export type Cadena = ElementoCatalogo;
 export type Linea = ElementoCatalogo;
+/** Formato observado en la sala. No es la «presentación» del producto. */
+export type Formato = ElementoCatalogo;
 
 export interface Provincia extends ElementoCatalogo {
   departamentoId: Id;
@@ -49,6 +51,7 @@ export interface Catalogos {
   fabricantes: Fabricante[];
   lineas: Linea[];
   productos: Producto[];
+  formatos: Formato[];
 }
 
 export type ClaveCatalogo = keyof Catalogos;
@@ -58,6 +61,8 @@ export type EstadoAuditoria = "borrador" | "enviada";
 export interface ObservacionProducto {
   id: Id;
   productoId: Id;
+  /** "" solo en borradores incompletos y en auditorías anteriores a este campo. */
+  formatoId: Id;
   /** null solo en borradores incompletos. 0 = ausencia de exhibición comprobada. */
   frentes: number | null;
   /** Precio al consumidor final en Bs. null = no registrado (nunca equivale a Bs 0). */
