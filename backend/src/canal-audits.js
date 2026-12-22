@@ -10,7 +10,7 @@ const allowedKeys = (obj, keys) => Object.keys(obj).every(k => keys.includes(k))
 const object = o => !!o && typeof o === 'object' && !Array.isArray(o);
 
 // Borrador: campos vacíos permitidos, pero lo presente debe tener formato válido.
-// Envío: fecha, ubicación, cadena, sala y al menos un producto con frentes (0 permitido); precio opcional > 0.
+// Envío: fecha, ubicación, cadena, sala y al menos un producto con formato y frentes (0 permitido); precio opcional > 0.
 export function validateData(data, submitted = false) {
  if (!object(data) || !allowedKeys(data,['visitDate','departmentId','provinceId','municipalityId','chainId','storeId','notes','items'])) fail(422,'INVALID_DATA');
  for (const k of ['departmentId','provinceId','municipalityId','chainId','storeId']) if (data[k] != null && data[k] !== '' && !validId(data[k])) fail(422,'INVALID_ID');
@@ -22,18 +22,28 @@ export function validateData(data, submitted = false) {
  if (data.items != null && (!Array.isArray(data.items) || data.items.length > 100)) fail(422,'INVALID_ITEMS');
  const seen = new Set();
  for (const item of data.items ?? []) {
-   if (!object(item) || !allowedKeys(item,['productId','fronts','price'])) fail(422,'INVALID_ITEM');
+   if (!object(item) || !allowedKeys(item,['productId','formatId','fronts','price'])) fail(422,'INVALID_ITEM');
+   if (item.formatId != null && item.formatId !== '' && !validId(item.formatId)) fail(422,'INVALID_FORMAT');
    if (item.productId != null && item.productId !== '' && !validId(item.productId)) fail(422,'INVALID_PRODUCT');
    if (item.productId) { if (seen.has(item.productId)) fail(422,'DUPLICATE_PRODUCT'); seen.add(item.productId); }
    if (item.fronts != null && item.fronts !== '' && (typeof item.fronts !== 'string' || !fronts.test(item.fronts))) fail(422,'INVALID_FRONTS');
    if (item.price != null && item.price !== '' && (typeof item.price !== 'string' || !price.test(item.price) || Number(item.price) <= 0)) fail(422,'INVALID_PRICE');
  }
- if (submitted && (!data.visitDate || !data.departmentId || !data.provinceId || !data.municipalityId || !data.chainId || !data.storeId || !data.items?.length || data.items.some(i => !i.productId || i.fronts == null || i.fronts === ''))) fail(422,'REQUIRED_FIELDS');
+ if (submitted && (!data.visitDate || !data.departmentId || !data.provinceId || !data.municipalityId || !data.chainId || !data.storeId || !data.items?.length || data.items.some(i => !i.productId || !i.formatId || i.fronts == null || i.fronts === ''))) fail(422,'REQUIRED_FIELDS');
  return data;
 }
 async function transaction(db, fn) {
  if (typeof db.transaction === 'function') return db.transaction(fn);
  const client = await db.connect(); try { await client.query('BEGIN'); const result = await fn(client); await client.query('COMMIT'); return result; } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+}
+const formatIds = data => (data?.items ?? []).map(i => i.formatId).filter(Boolean).map(id => id.toLowerCase());
+// En un borrador solo se puede elegir un formato activo; uno ya guardado se conserva aunque después se desactive.
+async function checkDraftFormats(db, data, saved) {
+ const kept = new Set(formatIds(saved));
+ const added = [...new Set(formatIds(data))].filter(id => !kept.has(id));
+ if (!added.length) return;
+ const { rows } = await db.query('SELECT count(*)::int AS n FROM canal_formats WHERE active AND id=ANY($1::uuid[])', [added]);
+ if (rows[0].n !== added.length) fail(422,'INVALID_FORMAT');
 }
 const view = row => ({ id: row.id, createdBy: row.created_by, creatorName: row.creator_name ?? null, status: row.status, version: row.version, data: row.data, createdAt: row.created_at, updatedAt: row.updated_at, submittedAt: row.submitted_at, submittedBy: row.submitted_by, snapshot: row.snapshot });
 const elevated = actor => ['SUPERVISOR','ADMIN'].includes(actor.role);
@@ -47,7 +57,7 @@ function canChange(actor, row, version) {
  if (row.status !== 'BORRADOR' || row.version !== version) fail(409,'CONFLICT');
 }
 export async function createAudit(db, actor, data) {
- validateData(data); const id = randomUUID();
+ validateData(data); await checkDraftFormats(db, data); const id = randomUUID();
  const { rows } = await db.query('INSERT INTO canal_audits(id,created_by,data) VALUES ($1,$2,$3) RETURNING *', [id, actor.id, JSON.stringify(data)]); return view(rows[0]);
 }
 const day = value => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const d = new Date(`${value}T00:00:00Z`); return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === value; };
@@ -89,6 +99,7 @@ export async function getAudit(db, actor, id) { const row = await load(db, id); 
 export async function updateAudit(db, actor, id, version, data) {
  validateData(data);
  return transaction(db, async tx => { const row = await load(tx, id, true); canChange(actor, row, version);
+ await checkDraftFormats(tx, data, row.data);
  const { rows } = await tx.query('UPDATE canal_audits SET data=$1,version=version+1,updated_at=now() WHERE id=$2 RETURNING *', [JSON.stringify(data), id]); return view(rows[0]); });
 }
 export async function submitAudit(db, actor, id, version, key) {
@@ -109,7 +120,11 @@ export async function submitAudit(db, actor, id, version, key) {
    const products = [];
    for (const item of data.items) {
      const r = await tx.query(`SELECT pr.id,pr.name,pr.code,m.name AS manufacturer,m.kind AS "manufacturerKind",l.name AS line,m.id AS "manufacturerId",l.id AS "lineId" FROM products pr JOIN manufacturers m ON m.id=pr.manufacturer_id JOIN product_lines l ON l.id=pr.line_id WHERE pr.id=$1 AND pr.active AND m.active AND l.active`, [item.productId]);
-     if (!r.rows.length) fail(422,'INVALID_PRODUCT'); products.push(r.rows[0]);
+     if (!r.rows.length) fail(422,'INVALID_PRODUCT');
+     const f = await tx.query('SELECT id,name FROM canal_formats WHERE id=$1 AND active', [item.formatId]);
+     if (!f.rows.length) fail(422,'INVALID_FORMAT');
+     // Los productos no se repiten en una auditoría, así que el formato viaja junto a su producto en la instantánea.
+     products.push({ ...r.rows[0], formatId: f.rows[0].id, format: f.rows[0].name });
    }
    const { rows } = await tx.query("UPDATE canal_audits SET status='ENVIADA',submitted_at=now(),submitted_by=$1,snapshot=$2,version=version+1,updated_at=now() WHERE id=$3 RETURNING *", [actor.id, JSON.stringify({ store: places.rows[0], products }), id]);
    await tx.query('INSERT INTO canal_submit_keys(actor_id,key,request_hash,audit_id) VALUES ($1,$2,$3,$4)', [actor.id, key, hash, id]); return view(rows[0]);

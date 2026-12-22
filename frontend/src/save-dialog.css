@@ -1,0 +1,7 @@
+.save-dialog-backdrop{position:fixed;inset:0;z-index:19}
+/* Los estilos de la cabecera y el pie de la aplicación no deben aplicarse dentro del cuadro. */
+.save-dialog .legacy-sheet header{display:block;padding:0;border:0;background:transparent}
+.save-dialog .legacy-sheet header h2{margin:0 0 8px;font-size:22px}
+.save-dialog .legacy-sheet footer{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;padding:8px 0 0;border:0;font-size:15px;color:inherit}
+.save-dialog .legacy-sheet footer button{min-height:44px;flex:1 1 160px;max-width:260px;font-weight:700}
+@media(max-width:520px){.save-dialog .legacy-sheet footer button{max-width:none}}

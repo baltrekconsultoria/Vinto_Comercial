@@ -59,7 +59,7 @@ test('captura: el cálculo se ve en pantalla, 0 es válido, precio opcional y el
   await p.type(screen.getByLabelText(/Jabas almacén/), '3');
   expect(calc).toHaveTextContent('Jabas góndola: 2'); expect(calc).toHaveTextContent('Jabas totales: 5'); expect(calc).toHaveTextContent('Mín / Máx: 2 / 10'); expect(calc).toHaveTextContent('Bajo');
   await p.click(screen.getByRole('button', { name: 'Enviar registro' }));
-  await screen.findByText(/Registro enviado/);
+  await screen.findByRole('dialog', { name: 'Registro enviado' });
   expect(state.audit.data).toMatchObject({ visitDate: '2026-12-14', chainId: 'h', storeId: 's1', items: [{ productId: 'p1', packs: '8', crates: '3', price: '' }] });
   expect(Object.keys(state.audit.data)).not.toContain('reponedorId');
 });
@@ -71,7 +71,7 @@ test('producto sin parámetros en el departamento: «Sin parámetros», no «Suf
   await fillVisit(p); await p.selectOptions(screen.getByLabelText(/^Producto/), 'p2');
   await p.type(screen.getByLabelText(/Packs góndola/), '100'); await p.type(screen.getByLabelText(/Jabas almacén/), '1,5'); await p.type(screen.getByLabelText(/Precio/), '0');
   expect(screen.getByTestId('calc-1')).toHaveTextContent('Sin parámetros'); expect(screen.getByTestId('calc-1')).not.toHaveTextContent('Suficiente');
-  await p.click(screen.getByRole('button', { name: 'Guardar borrador' })); await screen.findByText('Borrador guardado.');
+  await p.click(screen.getByRole('button', { name: 'Guardar borrador' })); await screen.findByRole('dialog', { name: 'Borrador guardado' });
   expect(state.audit.data.items[0]).toMatchObject({ packs: '100', crates: '1.5', price: '0' });
 });
 
@@ -125,4 +125,40 @@ test('seguimiento: filtra por inventario, cambia la gestión de varios productos
   // Cambio individual por línea
   await p.selectOptions(screen.getByLabelText('Estado de gestión 10347'), 'ATENDIDO');
   await waitFor(() => expect(state.management.items).toEqual([{ auditId: 'a1', productId: 'p1', seq: 3 }])); expect(state.management.state).toBe('ATENDIDO');
+});
+
+async function fillRecord(p) {
+  render(<Reposicion user={operator} onExit={() => {}} onExpired={() => {}}/>);
+  await p.click(await screen.findByRole('button', { name: 'Nueva reposición' }));
+  await fillVisit(p); await p.selectOptions(screen.getByLabelText(/^Producto/), 'p1');
+  await p.type(screen.getByLabelText(/Packs góndola/), '8'); await p.type(screen.getByLabelText(/Jabas almacén/), '3');
+}
+
+test('confirmaciones: «Seguir editando» mantiene el borrador y «Ir a Mis auditorías» lleva a la lista de Reposición', async () => {
+  const state = server(); const p = userEvent.setup();
+  await fillRecord(p);
+  await p.click(screen.getByRole('button', { name: 'Guardar borrador' }));
+  const first = await screen.findByRole('dialog', { name: 'Borrador guardado' });
+  expect(first).toHaveTextContent('Puedes continuarlo desde «Mis auditorías»');
+  await p.click(within(first).getByRole('button', { name: 'Seguir editando' }));
+  expect(screen.getByLabelText(/Packs góndola/)).toHaveValue('8');
+  await p.click(screen.getByRole('button', { name: 'Guardar borrador' }));
+  await p.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Ir a Mis auditorías' }));
+  expect(state.calls.filter(([m]) => m === 'PUT')).toHaveLength(1);
+  expect(await screen.findByRole('button', { name: 'Nueva reposición' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Mis auditorías' })).toBeInTheDocument();
+});
+
+test('un error al enviar no confirma ni pierde datos; repetir la pulsación envía una sola vez', async () => {
+  const state = server(); const p = userEvent.setup();
+  await fillRecord(p);
+  const real = globalThis.fetch.getMockImplementation(); let failing = true;
+  globalThis.fetch.mockImplementation(async (url, options) => (failing && url.endsWith('/submit') ? response(500, { error: 'INTERNAL' }) : real(url, options)));
+  await p.click(screen.getByRole('button', { name: 'Enviar registro' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible completar la acción');
+  expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.getByLabelText(/Jabas almacén/)).toHaveValue('3');
+  failing = false;
+  const send = screen.getByRole('button', { name: 'Enviar registro' }); fireEvent.click(send); fireEvent.click(send);
+  await screen.findByRole('dialog', { name: 'Registro enviado' });
+  expect(state.calls.filter(([, url]) => url.endsWith('/submit'))).toHaveLength(1);
 });

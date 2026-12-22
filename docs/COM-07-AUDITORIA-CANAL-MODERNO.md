@@ -75,6 +75,17 @@ WebKit en 1280 y 390 px con datos ficticios: lista, detalle, formulario con erro
 
 Reversión: volver `current` al release anterior; las tablas nuevas no afectan a Mercado y pueden quedar vacías.
 
+## Catálogo «Formatos» y confirmaciones (incremento posterior, sin desplegar)
+
+- Catálogo `formats` (tabla `canal_formats`), administrable e importable como los demás (columnas `name`, `active`). Mismos permisos: ADMIN con algún módulo habilitado.
+- Cada producto observado lleva un formato: opcional en borrador, obligatorio y activo al enviar. La instantánea guarda identificador y nombre.
+- Un borrador conserva un formato desactivado después de elegirlo y lo muestra como «(desactivado)»; no puede elegirse de nuevo ni enviarse con él.
+- Las auditorías anteriores muestran «Sin formato». El dashboard no agrupa ni filtra por formato.
+- «Formato» no reemplaza a «Presentación» (punto 5): falta que el cliente confirme si son el mismo concepto.
+- Guardar y enviar en Canal Moderno y Reposición confirman con un cuadro igual al de Mercado.
+
+Despliegue: 1) respaldo; 2) aplicar `010_canal_formats.sql` como `comercial_owner`; 3) `GRANT SELECT, INSERT, UPDATE ON canal_formats TO comercial_app;` (sin esto fallan los catálogos de Canal Moderno **y de Reposición**); 4) release nuevo y reinicio; 5) cargar al menos un formato antes de que se audite: sin formatos activos no se puede enviar; 6) pedir a los usuarios que recarguen la página. Reversión: volver al release anterior; la tabla puede quedar. El release anterior rechaza editar borradores que ya tengan formato.
+
 ## Pendiente y riesgos
 
 - Comparación visual con el Lovable en vivo y aprobación funcional de las fórmulas.

@@ -5,7 +5,7 @@ import MyAudits, { emptyList } from '../MyAudits.jsx';
 import AuditForm from './AuditForm.jsx';
 import Dashboard from './Dashboard.jsx';
 
-const ADMIN_TYPES = ['departments', 'provinces', 'municipalities', 'chains', 'stores', 'manufacturers', 'lines', 'products'];
+const ADMIN_TYPES = ['departments', 'provinces', 'municipalities', 'chains', 'stores', 'manufacturers', 'lines', 'products', 'formats'];
 const place = a => a.place ? `${a.place.chain} · ${a.place.store} · ${a.place.municipality}` : 'Sin sala';
 
 export default function Canal({ user, onExit, onExpired }) {

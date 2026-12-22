@@ -20,7 +20,7 @@ export const CommandList=({children,label})=><div aria-label={label}>{children}<
 export const CommandInput=({onValueChange,...props})=><input {...props} onChange={e=>onValueChange(e.target.value)}/>;
 export const CommandItem=({children,onSelect,...props})=><button type="button" onClick={onSelect}>{children}</button>;
 export function AlertDialog({open,onOpenChange,children}){return <Context.Provider value={{open,onOpenChange}}>{children}</Context.Provider>}
-export function AlertDialogContent({children}){const c=useContext(Context);return c.open?<div className="legacy-sheet" role="dialog" aria-modal="true">{children}</div>:null}
+export function AlertDialogContent({children,...props}){const c=useContext(Context);return c.open?<div className="legacy-sheet" role="dialog" aria-modal="true" {...props}>{children}</div>:null}
 export const AlertDialogHeader=({children})=><header>{children}</header>;
 export const AlertDialogTitle=({children})=><h2>{children}</h2>;
 export const AlertDialogDescription=({children})=><div>{children}</div>;
