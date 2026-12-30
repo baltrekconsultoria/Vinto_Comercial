@@ -4,7 +4,7 @@ import './legacy/legacy.css';
 import './save-dialog.css';
 
 /** Confirmación de guardado o envío, con el mismo cuadro que usa Auditoría de Mercado. */
-export default function SaveDialog({ kind, title, message, onContinue, onGoToList }) {
+export default function SaveDialog({ kind, title, message, onContinue, onGoToList, listName = 'Mis auditorías' }) {
   const box = useRef(null);
   const draft = kind === 'borrador';
   const buttons = () => [...box.current.querySelectorAll('button')];
@@ -27,7 +27,7 @@ export default function SaveDialog({ kind, title, message, onContinue, onGoToLis
         </AlertDialogHeader>
         <AlertDialogFooter>
           {draft && <AlertDialogCancel onClick={onContinue}>Seguir editando</AlertDialogCancel>}
-          <AlertDialogAction onClick={onGoToList}>Ir a Mis auditorías</AlertDialogAction>
+          <AlertDialogAction onClick={onGoToList}>Ir a {listName}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

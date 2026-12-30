@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const price = /^(?:0|[1-9]\d{0,10})(?:\.\d{1,2})?$/;
+import { annulmentOf, withAnnulmentAuthor } from './annulment.js';
+
 export class MarketError extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
 const fail = (status, code) => { throw new MarketError(status, code); };
 const validId = value => typeof value === 'string' && uuid.test(value);
@@ -30,7 +32,7 @@ async function transaction(db, fn) {
  if (typeof db.transaction === 'function') return db.transaction(fn);
  const client=await db.connect(); try { await client.query('BEGIN'); const result=await fn(client); await client.query('COMMIT'); return result; } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }
-const view = row => ({id:row.id, createdBy:row.created_by, creatorName:row.creator_name ?? null, status:row.status, version:row.version, data:row.data, createdAt:row.created_at, updatedAt:row.updated_at, submittedAt:row.submitted_at, submittedBy:row.submitted_by, snapshot:row.snapshot});
+const view = row => ({id:row.id, createdBy:row.created_by, creatorName:row.creator_name ?? null, status:row.status, version:row.version, data:row.data, createdAt:row.created_at, updatedAt:row.updated_at, submittedAt:row.submitted_at, submittedBy:row.submitted_by, snapshot:row.snapshot, ...annulmentOf(row)});
 const elevated = actor => ['SUPERVISOR','ADMIN'].includes(actor.role);
 async function load(db,id,lock=false) {
  if (!validId(id)) fail(404,'NOT_FOUND');
@@ -48,7 +50,7 @@ export async function createAudit(db,actor,data) {
 }
 const day = value => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const d = new Date(`${value}T00:00:00Z`); return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === value; };
 function checkFilters({ from, to, status, q, order, scope } = {}) {
- if ((from && !day(from)) || (to && !day(to)) || (status && !['BORRADOR','ENVIADA'].includes(status)) || (order && !['asc','desc'].includes(order)) || (scope && !['mine','all'].includes(scope)) || (q && (q.length > 100 || q.includes('\0')))) fail(400,'INVALID_FILTER');
+ if ((from && !day(from)) || (to && !day(to)) || (status && !['BORRADOR','ENVIADA','ANULADA'].includes(status)) || (order && !['asc','desc'].includes(order)) || (scope && !['mine','all'].includes(scope)) || (q && (q.length > 100 || q.includes('\0')))) fail(400,'INVALID_FILTER');
  return { from: from || null, to: to || null, status: status || null, q: q?.trim() || null, order: order || null, mine: scope === 'mine' };
 }
 // Sin tildes ni mayúsculas, sin depender de la extensión unaccent.
@@ -67,7 +69,8 @@ export async function listAudits(db,actor,cursor=null,filters={}) {
  const values=[elevated(actor),actor.id];const param=v=>{values.push(v);return `$${values.length}`};
  const where=['($1::boolean OR a.created_by=$2)'];
  if(f.mine)where.push('a.created_by=$2');
- if(f.status)where.push(`a.status=${param(f.status)}`);
+ // Los anulados solo aparecen si se piden expresamente.
+ where.push(f.status?`a.status=${param(f.status)}`:"a.status<>'ANULADA'");
  // Un borrador sin fecha de visita no entra en ningún rango de fechas.
  if(f.from)where.push(`NULLIF(a.data->>'visitDate','') >= ${param(f.from)}`);
  if(f.to)where.push(`NULLIF(a.data->>'visitDate','') <= ${param(f.to)}`);
@@ -77,7 +80,7 @@ export async function listAudits(db,actor,cursor=null,filters={}) {
  const key=f.order?visitKey('a'):'a.created_at, a.id', anchorKey=f.order?visitKey('c'):'c.created_at, c.id';
  const direction=f.order==='asc'?'ASC':'DESC';
  const page=cursor?` AND (${key}) ${direction==='ASC'?'>':'<'} (SELECT ${anchorKey} FROM market_audits c WHERE c.id=${param(cursor)})`:'';
- const result=await db.query(`SELECT a.*, (SELECT name FROM users WHERE users.id=a.created_by) AS creator_name, (SELECT login FROM users WHERE users.id=a.created_by) AS creator_login,
+ const result=await db.query(`SELECT a.*, (SELECT name FROM users WHERE users.id=a.created_by) AS creator_name, (SELECT login FROM users WHERE users.id=a.created_by) AS creator_login, (SELECT name FROM users WHERE users.id=a.annulled_by) AS annulled_by_name,
   ${PLACE_NAME} AS place_name, ${PLACE_MUNICIPALITY} AS place_municipality, ${PLACE_KIND} AS place_kind
   ${from}${page} ORDER BY ${(f.order?["COALESCE(a.data->>'visitDate','')",'COALESCE(a.submitted_at,a.created_at)','a.id']:['a.created_at','a.id']).map(k=>`${k} ${direction}`).join(', ')} LIMIT 101`,values);
  const more=result.rows.length>100;const rows=result.rows.slice(0,100);
@@ -113,7 +116,7 @@ async function addSnapshotIds(db,rows) {
   row.snapshot={...row.snapshot,establishment,products};
  }
 }
-export async function getAudit(db,actor,id) { const row=await load(db,id); if (!canRead(actor,row)) fail(404,'NOT_FOUND'); return view(row); }
+export async function getAudit(db,actor,id) { const row=await load(db,id); if (!canRead(actor,row)) fail(404,'NOT_FOUND'); return view(await withAnnulmentAuthor(db,row)); }
 export async function updateAudit(db,actor,id,version,data) {
  validateData(data);
  return transaction(db,async tx=>{const row=await load(tx,id,true);canChange(actor,row,version);

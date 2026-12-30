@@ -9,7 +9,7 @@ import { postgresStore } from '../../backend/src/store.js';
 import { hashPassword } from '../../backend/src/password.js';
 const origin='http://127.0.0.1:4173',db=await createTestDb();let backend,vite;
 try {
- for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql','004_mercado_attachments.sql','005_catalog_admin.sql','006_catalog_import.sql','008_canal_moderno.sql','009_reposicion.sql','010_canal_formats.sql'])await db.exec(await readFile(new URL(`../../backend/migrations/${f}`,import.meta.url),'utf8'));
+ for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql','004_mercado_attachments.sql','005_catalog_admin.sql','006_catalog_import.sql','008_canal_moderno.sql','009_reposicion.sql','010_canal_formats.sql','011_attachment_upload_key.sql','012_annulment.sql'])await db.exec(await readFile(new URL(`../../backend/migrations/${f}`,import.meta.url),'utf8'));
  const id=randomUUID();await db.query('INSERT INTO users(id,login,name,password_hash,role) VALUES ($1,$2,$3,$4,$5)',[id,'tester','Prueba',await hashPassword('clave-de-prueba-segura'),'ADMIN']);await db.query('INSERT INTO user_modules(user_id,module) VALUES($1,$2)',[id,'reposicion']);
  backend=await createApp({store:postgresStore(db),db,origin,secureCookies:false});await new Promise((resolve,reject)=>backend.once('error',reject).listen(3001,'127.0.0.1',resolve));
  vite=await createVite({configFile:new URL('../vite.config.js',import.meta.url).pathname,server:{host:'127.0.0.1',port:4173,strictPort:true},optimizeDeps:{noDiscovery:true}});await vite.listen();
@@ -35,5 +35,11 @@ const put=(path,data)=>call(path,'PUT',data);
  const after=await call(`/modules/reposicion/audits?status=ENVIADA`);assert.equal(after.items[0].management[pr].state,'EN_GESTION');
  const history=await call(`/modules/reposicion/audits/${draft.id}/management`);assert.equal(history.items.length,1);assert.equal(history.items[0].from,'PENDIENTE');
  const att=await call(`/modules/reposicion/audits/${draft.id}/attachments`);assert.equal(att.items.length,1);
- console.log('Reposición HTTP PASS: parámetros, catálogos, borrador, adjunto, envío con cálculo y gestión');
+ // Anulación por administración: motivo obligatorio, sale de los listados y queda consultable.
+ const current=(await call(`/modules/reposicion/audits/${draft.id}`)).audit;
+ const noReason=await fetch(`${origin}/api/v1/modules/reposicion/audits/${draft.id}/annul`,{method:'POST',headers:{cookie,origin,'content-type':'application/json','if-match':String(current.version)},body:'{}'});assert.equal(noReason.status,422);
+ const annulled=(await call(`/modules/reposicion/audits/${draft.id}/annul`,'POST',{reason:'Enviado por error (prueba)'},{'if-match':String(current.version)})).audit;assert.equal(annulled.status,'ANULADA');assert.equal(annulled.annulment.byName,'Prueba');
+ assert.equal((await call('/modules/reposicion/audits')).total,0);assert.equal((await call('/modules/reposicion/audits?status=ENVIADA')).total,0);assert.equal((await call('/modules/reposicion/audits?status=ANULADA')).total,1);
+ const locked=await fetch(`${origin}/api/v1/modules/reposicion/audits/${draft.id}`,{method:'PUT',headers:{cookie,origin,'content-type':'application/json','if-match':String(annulled.version)},body:JSON.stringify(data)});assert.equal(locked.status,409);
+ console.log('Reposición HTTP PASS: parámetros, catálogos, borrador, adjunto, envío con cálculo, gestión y anulación');
 }finally{if(vite)await vite.close();if(backend)await new Promise(resolve=>backend.close(resolve));await db.close();}

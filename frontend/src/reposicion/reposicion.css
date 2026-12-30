@@ -15,3 +15,15 @@
 .rep-detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem}
 .rep-dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem .9rem;margin:0;font-size:.85rem}.rep-dl dt{color:#566}.rep-dl dd{margin:0;font-variant-numeric:tabular-nums}
 .rep-audit-row td{white-space:nowrap}
+/* En celular cada registro de seguimiento es una ficha: ninguna columna queda fuera de la pantalla. */
+@media(max-width:700px){
+  .rep-main,.rep-main>tbody,.rep-main>tbody>tr,.rep-main>tbody>tr>td{display:block}
+  .rep-main>thead{display:none}
+  .rep-main>tbody>tr.rep-audit-row{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem .6rem;padding:.6rem;margin-bottom:.6rem;background:#fff;border:1px solid #e1e6e1;border-radius:.6rem}
+  .rep-main>tbody>tr.rep-audit-row>td{padding:0;border:0;white-space:normal;text-align:left;overflow-wrap:anywhere}
+  .rep-main>tbody>tr.rep-audit-row>td[data-label]::before{content:attr(data-label);display:block;font-size:.72rem;color:#566}
+  .rep-main>tbody>tr.rep-audit-row>td:first-child{position:absolute;top:.6rem;right:.8rem}
+  .rep-main>tbody>tr.rep-audit-row>td:nth-child(2),.rep-main>tbody>tr.rep-audit-row>td:nth-child(3){grid-column:1/-1;justify-self:start}
+  .rep-main>tbody>tr:not(.rep-audit-row)>td{overflow-x:auto;padding:.35rem 0}
+  .rep-main>tbody>tr:not(.rep-audit-row)>td:empty{display:none}
+}

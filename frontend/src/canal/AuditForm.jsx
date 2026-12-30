@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { canal } from '../api.js';
 import SaveDialog from '../SaveDialog.jsx';
+import { Annulment, STATUS_LABEL } from '../annul.jsx';
+import { PhotoField, usePhotos } from '../photos.jsx';
 import { adaptAudit, buildCatalogs } from './adapt.js';
 import { aFormulario, contarErrores, formularioVacio, interpretarFrentes, interpretarPrecio, nuevaFila, tieneErrores, validarParaBorrador, validarParaEnvio } from './domain/formularioAuditoria';
 import { compararProductos, compararTexto, indexarCatalogos, municipiosDe, productosDe, provinciasDe, salasDe, seleccionables } from './domain/catalogos';
@@ -33,11 +35,11 @@ export default function AuditForm({ record: initial, user, apiCatalogs, onBack, 
   const catalogs = useMemo(() => buildCatalogs(apiCatalogs, []), [apiCatalogs]);
   const index = useMemo(() => indexarCatalogos(catalogs), [catalogs]);
   const [record, setRecord] = useState(initial);
-  const readonly = !!record && (record.status === 'ENVIADA' || record.createdBy !== user.id);
+  const readonly = !!record && (record.status !== 'BORRADOR' || record.createdBy !== user.id);
   const [form, setForm] = useState(() => initial ? aFormulario(adaptAudit(initial), catalogs) : formularioVacio(aISO(new Date())));
-  const [errors, setErrors] = useState(null), [files, setFiles] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(null);
+  const [errors, setErrors] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(null);
   const submitKey = useRef(null), inFlight = useRef(false);
-  useEffect(() => { if (record?.id) canal.attachments(record.id).then(r => setFiles(r.items)).catch(e => setError(failure(e))); }, [record?.id]);
+  const photos = usePhotos(canal, record?.id, e => setError(failure(e))), files = photos.files;
   const fail = e => { if (e.status === 401) return onExpired(); setError(failure(e)); if (e.code === 'INVALID_FORMAT') onSaved(); };
   const set = patch => { setForm(f => ({ ...f, ...patch })); submitKey.current = null; };
   const place = patch => set(Object.fromEntries(Object.entries(patch)));
@@ -58,7 +60,7 @@ export default function AuditForm({ record: initial, user, apiCatalogs, onBack, 
   async function send() {
     const e = validarParaEnvio(form, catalogs); setErrors(e); if (tieneErrores(e)) return;
     if (inFlight.current) return;
-    if (!window.confirm('Al enviar no podrás modificar esta auditoría. ¿Deseas continuar?')) return;
+    if (!window.confirm(`${photos.waiting ? 'Hay una fotografía sin adjuntar y no se enviará. ' : ''}Al enviar no podrás modificar esta auditoría. ¿Deseas continuar?`)) return;
     inFlight.current = true; setBusy(true); setError('');
     try {
       let current = record;
@@ -68,20 +70,20 @@ export default function AuditForm({ record: initial, user, apiCatalogs, onBack, 
       setRecord(response.audit); setSaved('enviada'); onSaved();
     } catch (err) { fail(err); } finally { inFlight.current = false; setBusy(false); }
   }
-  async function upload(ev) {
-    const file = ev.target.files?.[0]; ev.target.value = ''; if (!file || !record) return;
-    setBusy(true); setError('');
-    try { const r = await canal.upload(record.id, record.version, file); setRecord({ ...record, version: r.version }); setFiles([...files, r.attachment]); submitKey.current = null; } catch (err) { fail(err); } finally { setBusy(false); }
+  // Borrador que necesita una fotografía elegida antes del primer guardado.
+  async function ensureDraft() {
+    const e = validarParaBorrador(form); setErrors(e); if (tieneErrores(e)) return null;
+    setError(''); const draft = await persist(); onSaved(); return draft;
   }
-  async function remove(id) {
-    setBusy(true); setError('');
-    try { const r = await canal.removeAttachment(record.id, record.version, id); setRecord({ ...record, version: r.version }); setFiles(files.filter(f => f.id !== id)); submitKey.current = null; } catch (err) { fail(err); } finally { setBusy(false); }
-  }
+  const onVersion = version => { setRecord(r => ({ ...r, version })); submitKey.current = null; };
 
   const dialog = saved && <SaveDialog kind={saved} onContinue={() => setSaved(null)} onGoToList={onBack}
     title={saved === 'enviada' ? 'Auditoría enviada' : 'Borrador guardado'}
     message={saved === 'enviada' ? 'La auditoría quedó cerrada y aparece como Enviada en «Mis auditorías».' : 'Puedes continuarlo desde «Mis auditorías» y enviarlo cuando esté completo.'}/>;
-  if (record?.status === 'ENVIADA' || (record && readonly)) return <>{dialog}<Detail record={record} files={files} onBack={onBack} catalogs={catalogs}/></>;
+  // La respuesta no trae el nombre del auditor: se conserva el que ya se mostraba.
+  const annulled = audit => { setRecord(r => ({ ...r, ...audit, creatorName: r.creatorName })); onSaved(); };
+  if (readonly) return <>{dialog}<Detail record={record} files={files} onBack={onBack} catalogs={catalogs}>
+    <Annulment api={canal} record={record} user={user} onAnnulled={annulled} onExpired={onExpired}/></Detail></>;
   const c = errors?.campos ?? {}, rows = errors?.filas ?? {};
   const sala = form.salaId;
   const salasLista = seleccionables(salasDe(catalogs, form), sala);
@@ -103,10 +105,8 @@ export default function AuditForm({ record: initial, user, apiCatalogs, onBack, 
     </fieldset>
     <fieldset disabled={busy} className="market-panel"><legend>Información complementaria</legend>
       <label className="market-field">Observaciones (opcional)<textarea rows="3" maxLength={4000} value={form.observaciones} onChange={e => set({ observaciones: e.target.value })}/></label>
-      <p>Fotografías opcionales · PNG o JPEG · hasta 3 MB cada una (se eliminan los metadatos, incluida la ubicación).</p>
-      {record ? <label className="market-field">Agregar fotografía<input type="file" accept="image/png,image/jpeg" onChange={upload}/></label> : <p>Guarda primero el borrador para adjuntar fotografías.</p>}
+      <PhotoField api={canal} photos={photos} record={record} ensureDraft={ensureDraft} onVersion={onVersion} lock={inFlight} busy={busy} setBusy={setBusy} onExpired={onExpired}/>
     </fieldset>
-    {files.length > 0 && <div className="market-panel"><h3>Fotografías</h3>{files.map((f, i) => <p key={f.id}><a href={canal.attachmentUrl(record.id, f.id)}>Descargar fotografía {i + 1}</a><button className="text-button" disabled={busy} onClick={() => remove(f.id)}>Quitar</button></p>)}</div>}
     {error && <p className="error" role="alert">{error}</p>}
     <div className="form-actions"><button className="secondary" disabled={busy} onClick={save}>Guardar borrador</button><button className="primary" disabled={busy} onClick={send}>Enviar auditoría</button></div>
     {dialog}
@@ -142,18 +142,19 @@ function Row({ n, fila, catalogs, index, used, errors, onChange, onRemove }) {
 }
 
 /** Auditoría enviada, o borrador de otra persona: solo lectura, con los nombres congelados al enviar. */
-function Detail({ record, files, onBack, catalogs }) {
+function Detail({ record, files, onBack, catalogs, children }) {
   const s = record.snapshot, d = record.data, names = new Map((s?.products ?? []).map(p => [p.id, p]));
   const sentTimes = record.submittedAt ? new Date(record.submittedAt).toLocaleString('es-BO') : null;
   const store = s?.store, indexAll = indexarCatalogos(catalogs);
   // Enviada: solo el nombre congelado al enviar (las anteriores a este campo no tienen). Borrador: el del catálogo.
   const format = i => {
-    if (record.status === 'ENVIADA') return names.get(i.productId)?.format ?? 'Sin formato';
+    if (record.status !== 'BORRADOR') return names.get(i.productId)?.format ?? 'Sin formato';
     const f = indexAll.formatos.get(i.formatId);
     return f ? (f.activo ? f.nombre : `${f.nombre} (desactivado)`) : 'Sin formato';
   };
   return <section><button className="text-button" onClick={onBack}>← Volver a mis auditorías</button>
-    <div className="market-heading"><h2>Detalle de auditoría</h2><p>{record.status === 'ENVIADA' ? 'Enviada' : 'Borrador (solo lectura)'} · visita {d.visitDate ? formatearFecha(d.visitDate) : '—'}{sentTimes && ` · enviada ${sentTimes}`}{record.creatorName && ` · ${record.creatorName}`}</p></div>
+    <div className="market-heading"><h2>Detalle de auditoría</h2><p>{record.status === 'BORRADOR' ? 'Borrador (solo lectura)' : STATUS_LABEL[record.status]} · visita {d.visitDate ? formatearFecha(d.visitDate) : '—'}{sentTimes && ` · enviada ${sentTimes}`}{record.creatorName && ` · ${record.creatorName}`}</p></div>
+    {children}
     <div className="market-panel"><h3>Información general de la visita</h3>
       <p>{store ? `${store.chain} · ${store.name}` : (indexAll.salas.get(d.storeId)?.nombre ?? 'Sin sala')}</p>
       {store && <p>{store.municipality}, {store.province}, {store.department}</p>}

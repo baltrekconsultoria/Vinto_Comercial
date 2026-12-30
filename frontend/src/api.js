@@ -13,6 +13,11 @@ async function request(path, options = {}) {
   return response.json();
 }
 
+// La clave identifica la fotografía elegida: reintentar con ella no la duplica.
+const uploadOptions = (version, file, key, type = file.type) => ({ method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': type, ...(key ? { 'Idempotency-Key': key } : {}) }, body: file });
+
+const json = (method, body, headers = {}) => ({ method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
 export const auth = {
   me: () => request('/auth/me'),
   login: (login, password) => request('/auth/login', {
@@ -31,8 +36,10 @@ export const market = {
   update: (id, version, data) => request(`/modules/mercado/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),
   submit: (id, version, key) => request(`/modules/mercado/audits/${id}/submit`, { method: 'POST', headers: { 'If-Match': String(version), 'Idempotency-Key': key } }),
   attachments: id => request(`/modules/mercado/audits/${id}/attachments`),
-  upload: (id, version, file) => request(`/modules/mercado/audits/${id}/attachments`, { method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': file.type }, body: file }),
+  upload: (id, version, file, key, type) => request(`/modules/mercado/audits/${id}/attachments`, uploadOptions(version, file, key, type)),
+  attachmentUrl: (id, fileId) => `/api/v1/modules/mercado/audits/${id}/attachments/${fileId}`,
   removeAttachment: (id, version, fileId) => request(`/modules/mercado/audits/${id}/attachments/${fileId}`, { method: 'DELETE', headers: { 'If-Match': String(version) } }),
+  annul: (id, version, reason) => request(`/modules/mercado/audits/${id}/annul`, json('POST', { reason }, { 'If-Match': String(version) })),
   adminList: (type,cursor=null) => request(`/admin/catalogs/${type}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
   adminSave: (type, id, data) => request(`/admin/catalogs/${type}${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
 };
@@ -47,8 +54,9 @@ export const canal = {
   update: (id, version, data) => request(`${base}/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),
   submit: (id, version, key) => request(`${base}/audits/${id}/submit`, { method: 'POST', headers: { 'If-Match': String(version), 'Idempotency-Key': key } }),
   attachments: id => request(`${base}/audits/${id}/attachments`),
-  upload: (id, version, file) => request(`${base}/audits/${id}/attachments`, { method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': file.type }, body: file }),
+  upload: (id, version, file, key, type) => request(`${base}/audits/${id}/attachments`, uploadOptions(version, file, key, type)),
   removeAttachment: (id, version, fileId) => request(`${base}/audits/${id}/attachments/${fileId}`, { method: 'DELETE', headers: { 'If-Match': String(version) } }),
+  annul: (id, version, reason) => request(`${base}/audits/${id}/annul`, json('POST', { reason }, { 'If-Match': String(version) })),
   attachmentUrl: (id, fileId) => `/api/v1${base}/audits/${id}/attachments/${fileId}`,
 };
 
@@ -62,8 +70,9 @@ export const reposicion = {
   update: (id, version, data) => request(`${rbase}/audits/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': String(version) }, body: JSON.stringify(data) }),
   submit: (id, version, key) => request(`${rbase}/audits/${id}/submit`, { method: 'POST', headers: { 'If-Match': String(version), 'Idempotency-Key': key } }),
   attachments: id => request(`${rbase}/audits/${id}/attachments`),
-  upload: (id, version, file) => request(`${rbase}/audits/${id}/attachments`, { method: 'POST', headers: { 'If-Match': String(version), 'Content-Type': file.type }, body: file }),
+  upload: (id, version, file, key, type) => request(`${rbase}/audits/${id}/attachments`, uploadOptions(version, file, key, type)),
   removeAttachment: (id, version, fileId) => request(`${rbase}/audits/${id}/attachments/${fileId}`, { method: 'DELETE', headers: { 'If-Match': String(version) } }),
+  annul: (id, version, reason) => request(`${rbase}/audits/${id}/annul`, json('POST', { reason }, { 'If-Match': String(version) })),
   attachmentUrl: (id, fileId) => `/api/v1${rbase}/audits/${id}/attachments/${fileId}`,
   history: id => request(`${rbase}/audits/${id}/management`),
   changeManagement: (data, key) => request(`${rbase}/management`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(data) }),
@@ -74,7 +83,6 @@ export const reposicion = {
 
 export const importCatalog = (type, rows, key) => request(`/admin/catalogs/${type}/import`, {method:'POST', headers:{'Content-Type':'application/json','Idempotency-Key':key}, body:JSON.stringify({rows})});
 
-const json = (method, body, headers = {}) => ({ method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 export const account = {
   changePassword: (currentPassword, newPassword) => request('/auth/password', json('POST', { currentPassword, newPassword })),
 };

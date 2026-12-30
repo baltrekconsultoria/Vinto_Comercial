@@ -3,6 +3,7 @@ import { verifyPassword, hashPassword } from './password.js';
 import { isAllowed } from './authorization.js';
 import { getMarketCatalogs } from './market-catalogs.js';
 import * as marketAudits from './market-audits.js';
+import { annulAudit } from './annulment.js';
 import { MarketError } from './market-audits.js';
 import * as marketFiles from './market-attachments.js';
 import * as canalAudits from './canal-audits.js';
@@ -170,7 +171,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         const version=Number(req.headers['if-match']); if(!Number.isSafeInteger(version)||version<1) return reply(res,400,{error:'INVALID_VERSION'});
         if(req.method==='POST' && !fileId) {
           const mime=req.headers['content-type']?.split(';')[0].trim().toLowerCase();if(!['image/png','image/jpeg'].includes(mime))return reply(res,415,{error:'INVALID_IMAGE'});
-          return reply(res,201,await addAttachment(db,actor,id,version,await readBytes(req,3145728,'FILE_SIZE'),mime));
+          return reply(res,201,await addAttachment(db,actor,id,version,await readBytes(req,3145728,'FILE_SIZE'),mime,req.headers['idempotency-key']??null));
         }
         if(req.method==='DELETE' && fileId) return reply(res,200,await deleteAttachment(db,actor,id,fileId,version));
         return reply(res,404,{error:'NOT_FOUND'});
@@ -203,7 +204,7 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         const data = await readBody(req);
         return reply(res, 200, { item: parts[7] === 'params' ? await saveParam(db, actor, parts[6], parts[8], data) : await savePackSetting(db, actor, parts[6], data) });
       }
-      if (/^\/api\/v1\/modules\/(?:mercado|canal_moderno|reposicion)\/audits(?:\/[^/]+(?:\/submit)?)?$/.test(url.pathname)) {
+      if (/^\/api\/v1\/modules\/(?:mercado|canal_moderno|reposicion)\/audits(?:\/[^/]+(?:\/(?:submit|annul))?)?$/.test(url.pathname)) {
         const actor = await store.getSession(cookieToken(req.headers.cookie));
         const module = url.pathname.split('/')[4];
         const { createAudit, listAudits, getAudit, updateAudit, submitAudit } = module === 'mercado' ? marketAudits : module === 'reposicion' ? reposicionAudits : canalAudits;
@@ -224,6 +225,13 @@ export async function createApp({ store, db, origin, secureCookies = true, clock
         if (req.method === 'POST' && id && action === 'submit') {
           const version = Number(req.headers['if-match']); if (!Number.isSafeInteger(version) || version < 1) return reply(res, 400, { error: 'INVALID_VERSION' });
           return reply(res, 200, { audit: await submitAudit(db, actor, id, version, req.headers['idempotency-key']) });
+        }
+        if (req.method === 'POST' && id && action === 'annul') {
+          if (actor.role !== 'ADMIN') return reply(res, 403, { error: 'FORBIDDEN' });
+          if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(res, 415, { error: 'CONTENT_TYPE' });
+          const version = Number(req.headers['if-match']); if (!Number.isSafeInteger(version) || version < 1) return reply(res, 400, { error: 'INVALID_VERSION' });
+          await annulAudit(db, actor, module, id, version, await readBody(req, 8192));
+          return reply(res, 200, { audit: await getAudit(db, actor, id) });
         }
         return reply(res, 404, { error: 'NOT_FOUND' });
       }

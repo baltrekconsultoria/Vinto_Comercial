@@ -7,7 +7,7 @@ export function adaptAudit(a) {
   const d = a.data ?? {};
   return {
     id: a.id,
-    estado: a.status === 'ENVIADA' ? 'enviada' : 'borrador',
+    estado: a.status === 'ENVIADA' ? 'enviada' : a.status === 'ANULADA' ? 'anulada' : 'borrador',
     auditorId: a.createdBy,
     fecha: d.visitDate || '',
     departamentoId: d.departmentId || '',

@@ -1,7 +1,7 @@
 /** Políticas de autorización puras; el servidor debe obtener la identidad de la sesión. */
 const ROLES = new Set(['OPERADOR', 'SUPERVISOR', 'ADMIN']);
 const MODULES = new Set(['mercado', 'canal_moderno', 'reposicion']);
-const AUDIT_STATES = new Set(['BORRADOR', 'ENVIADA']);
+const AUDIT_STATES = new Set(['BORRADOR', 'ENVIADA', 'ANULADA']);
 const ELEVATED = new Set(['SUPERVISOR', 'ADMIN']);
 
 function validActor(actor) {
@@ -28,6 +28,7 @@ export function isAllowed({ actor, action, module, audit } = {}) {
   if (action === 'audit.edit' || action === 'audit.submit') {
     return own && audit.status === 'BORRADOR';
   }
+  if (action === 'audit.annul') return actor.role === 'ADMIN' && audit.status === 'ENVIADA';
   if (action === 'management.change') {
     return module === 'reposicion' && audit.status === 'ENVIADA' && ELEVATED.has(actor.role);
   }

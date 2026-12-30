@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { MarketError } from './market-audits.js';
 import { computeInventory } from './reposicion-inventory.js';
+import { annulmentOf, withAnnulmentAuthor } from './annulment.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const price = /^(?:0|[1-9]\d{0,10})(?:\.\d{1,2})?$/; // el precio cero se acepta, como en Lovable
@@ -36,7 +37,7 @@ async function transaction(db, fn) {
  if (typeof db.transaction === 'function') return db.transaction(fn);
  const client = await db.connect(); try { await client.query('BEGIN'); const result = await fn(client); await client.query('COMMIT'); return result; } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }
-const view = row => ({ id: row.id, createdBy: row.created_by, creatorName: row.creator_name ?? null, status: row.status, version: row.version, data: row.data, createdAt: row.created_at, updatedAt: row.updated_at, submittedAt: row.submitted_at, submittedBy: row.submitted_by, snapshot: row.snapshot });
+const view = row => ({ id: row.id, createdBy: row.created_by, creatorName: row.creator_name ?? null, status: row.status, version: row.version, data: row.data, createdAt: row.created_at, updatedAt: row.updated_at, submittedAt: row.submitted_at, submittedBy: row.submitted_by, snapshot: row.snapshot, ...annulmentOf(row) });
 const elevated = actor => ['SUPERVISOR','ADMIN'].includes(actor.role);
 async function load(db, id, lock = false) {
  if (!validId(id)) fail(404,'NOT_FOUND');
@@ -54,7 +55,7 @@ export async function createAudit(db, actor, data) {
 const day = value => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const d = new Date(`${value}T00:00:00Z`); return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === value; };
 function checkFilters({ from, to, status, q, order, scope, department, chain, store } = {}) {
  for (const v of [department, chain, store]) if (v && !validId(v)) fail(400,'INVALID_FILTER');
- if ((from && !day(from)) || (to && !day(to)) || (status && !['BORRADOR','ENVIADA'].includes(status)) || (order && !['asc','desc'].includes(order)) || (scope && !['mine','all'].includes(scope)) || (q && (q.length > 100 || q.includes('\0')))) fail(400,'INVALID_FILTER');
+ if ((from && !day(from)) || (to && !day(to)) || (status && !['BORRADOR','ENVIADA','ANULADA'].includes(status)) || (order && !['asc','desc'].includes(order)) || (scope && !['mine','all'].includes(scope)) || (q && (q.length > 100 || q.includes('\0')))) fail(400,'INVALID_FILTER');
  return { from: from || null, to: to || null, status: status || null, q: q?.trim() || null, order: order || null, mine: scope === 'mine', department: department || null, chain: chain || null, store: store || null };
 }
 const plain = sql => `translate(lower(${sql}),'áéíóúüñ','aeiouun')`;
@@ -71,7 +72,8 @@ export async function listAudits(db, actor, cursor = null, filters = {}) {
  const values = [elevated(actor), actor.id]; const param = v => { values.push(v); return `$${values.length}`; };
  const where = ['($1::boolean OR a.created_by=$2)'];
  if (f.mine) where.push('a.created_by=$2');
- if (f.status) where.push(`a.status=${param(f.status)}`);
+ // Los anulados solo aparecen si se piden expresamente.
+ where.push(f.status ? `a.status=${param(f.status)}` : "a.status<>'ANULADA'");
  if (f.from) where.push(`NULLIF(a.data->>'visitDate','') >= ${param(f.from)}`);
  if (f.to) where.push(`NULLIF(a.data->>'visitDate','') <= ${param(f.to)}`);
  if (f.department) where.push(`a.data->>'departmentId' = ${param(f.department)}`);
@@ -83,15 +85,15 @@ export async function listAudits(db, actor, cursor = null, filters = {}) {
  const key = f.order ? visitKey('a') : 'a.created_at, a.id', anchorKey = f.order ? visitKey('c') : 'c.created_at, c.id';
  const direction = f.order === 'asc' ? 'ASC' : 'DESC';
  const page = cursor ? ` AND (${key}) ${direction === 'ASC' ? '>' : '<'} (SELECT ${anchorKey} FROM reposicion_audits c WHERE c.id=${param(cursor)})` : '';
- const result = await db.query(`SELECT a.*, (SELECT name FROM users WHERE users.id=a.created_by) AS creator_name, (SELECT login FROM users WHERE users.id=a.created_by) AS creator_login,
+ const result = await db.query(`SELECT a.*, (SELECT name FROM users WHERE users.id=a.created_by) AS creator_name, (SELECT login FROM users WHERE users.id=a.created_by) AS creator_login, (SELECT name FROM users WHERE users.id=a.annulled_by) AS annulled_by_name,
   ${STORE_NAME} AS store_name, ${CHAIN_NAME} AS chain_name, ${MUNICIPALITY} AS municipality_name
   ${from}${page} ORDER BY ${(f.order ? ["COALESCE(a.data->>'visitDate','')",'COALESCE(a.submitted_at,a.created_at)','a.id'] : ['a.created_at','a.id']).map(k => `${k} ${direction}`).join(', ')} LIMIT 101`, values);
  const more = result.rows.length > 100; const rows = result.rows.slice(0, 100);
- const managed = await managementFor(db, rows.filter(r => r.status === 'ENVIADA').map(r => r.id));
+ const managed = await managementFor(db, rows.filter(r => r.status !== 'BORRADOR').map(r => r.id));
  const items = rows.map(r => ({ ...view(r), management: managed.get(r.id) ?? {}, creatorLogin: r.creator_login, place: r.store_name ? { store: r.store_name, chain: r.chain_name, municipality: r.municipality_name } : null }));
  return { items, nextCursor: more ? rows.at(-1).id : null, total };
 }
-export async function getAudit(db, actor, id) { const row = await load(db, id); if (row.created_by !== actor.id && !elevated(actor)) fail(404,'NOT_FOUND'); return { ...view(row), management: (await managementFor(db, [row.id])).get(row.id) ?? {} }; }
+export async function getAudit(db, actor, id) { const row = await load(db, id); if (row.created_by !== actor.id && !elevated(actor)) fail(404,'NOT_FOUND'); return { ...view(await withAnnulmentAuthor(db, row)), management: (await managementFor(db, [row.id])).get(row.id) ?? {} }; }
 export async function updateAudit(db, actor, id, version, data) {
  validateData(data);
  return transaction(db, async tx => { const row = await load(tx, id, true); canChange(actor, row, version);
@@ -169,6 +171,7 @@ export async function changeManagement(db, actor, data, key) {
    let changed = 0;
    for (const i of [...data.items].sort((a, b) => `${a.auditId}${a.productId}`.localeCompare(`${b.auditId}${b.productId}`))) {
      const audit = await load(tx, i.auditId, true);
+     if (audit.status === 'ANULADA') fail(409,'CONFLICT'); // anulado mientras se gestionaba
      if (audit.status !== 'ENVIADA' || !(audit.snapshot?.products ?? []).some(p => p.id === i.productId)) fail(404,'NOT_FOUND');
      const last = (await tx.query('SELECT seq,to_state FROM reposicion_management_events WHERE audit_id=$1 AND product_id=$2 ORDER BY seq DESC LIMIT 1', [i.auditId, i.productId])).rows[0];
      if ((last?.seq ?? 0) !== i.seq) fail(409,'CONFLICT');

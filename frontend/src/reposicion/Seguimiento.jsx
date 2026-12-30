@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { reposicion as api } from '../api.js';
-import { ESTADOS_GESTION, GES_LABEL, INV_LABEL, dayText, fmt, timeLaPaz, todayLaPaz } from './domain.js';
+import { ESTADOS_GESTION, GES_LABEL, INV_LABEL, dayText, fmt, timeLaPaz, weekLaPaz } from './domain.js';
 import { GesBadge, InvBadge } from './RepForm.jsx';
 import '../canal/canal.css';
 import './reposicion.css';
@@ -10,8 +10,7 @@ const lineKey = (a, p) => `${a}:${p}`;
 const plain = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export default function Seguimiento({ catalogs, onBack, onExpired }) {
-  const hoy = todayLaPaz();
-  const [filters, setFilters] = useState({ from: hoy, to: hoy, department: '', chain: '', store: '', inv: '', ges: '', q: '' });
+  const [filters, setFilters] = useState(() => ({ ...weekLaPaz(), department: '', chain: '', store: '', inv: '', ges: '', q: '' }));
   const [audits, setAudits] = useState(null), [cursor, setCursor] = useState(null), [total, setTotal] = useState(0), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(new Set()), [sel, setSel] = useState(new Set()), [detail, setDetail] = useState(null), [history, setHistory] = useState({});
   const [bulkState, setBulkState] = useState('EN_GESTION'), [bulkNote, setBulkNote] = useState('');
@@ -37,10 +36,14 @@ export default function Seguimiento({ catalogs, onBack, onExpired }) {
   const shown = useMemo(() => (audits ?? []).filter(a => visibleLines(a).length), [audits, filters.inv, filters.ges, filters.q]);
   const stores = catalogs.stores.filter(s => !filters.chain || s.chainId === filters.chain);
   const storeName = a => a.snapshot?.store?.name ?? '—', chainName = a => a.snapshot?.store?.chain ?? '—';
+  // Solo el departamento congelado al enviar: no se deduce de la cadena ni de la sala.
+  const departmentName = a => a.snapshot?.store?.department || 'Sin dato';
 
   async function refreshAudits(ids) {
     const fresh = await Promise.all([...new Set(ids)].map(id => api.get(id).then(r => r.audit)));
-    const byId = new Map(fresh.map(a => [a.id, a])); setAudits(list => list.map(a => byId.has(a.id) ? { ...byId.get(a.id), creatorLogin: a.creatorLogin, place: a.place } : a)); setHistory(h => Object.fromEntries(Object.entries(h).filter(([id]) => !byId.has(id))));
+    const byId = new Map(fresh.map(a => [a.id, a])); setAudits(list => list.map(a => byId.has(a.id) ? { ...byId.get(a.id), creatorLogin: a.creatorLogin, place: a.place } : a).filter(a => a.status === 'ENVIADA'));
+    // Un registro anulado mientras tanto sale de la lista y de la selección.
+    const gone = fresh.filter(a => a.status !== 'ENVIADA').map(a => `${a.id}:`); if (gone.length) setSel(s => new Set([...s].filter(k => !gone.some(prefix => k.startsWith(prefix))))); setHistory(h => Object.fromEntries(Object.entries(h).filter(([id]) => !byId.has(id))));
   }
   async function change(items, state, note) {
     setBusy(true); setError(''); setNotice('');
@@ -80,14 +83,14 @@ export default function Seguimiento({ catalogs, onBack, onExpired }) {
       <div className="market-field"><label htmlFor="b-nota">Observación (opcional)</label><input id="b-nota" maxLength="1000" value={bulkNote} onChange={e => setBulkNote(e.target.value)}/></div>
       <button className="primary" disabled={busy} onClick={applyBulk}>Aplicar a seleccionados</button><button className="secondary" disabled={busy} onClick={() => setSel(new Set())}>Cancelar</button></div>}
     {!audits && !error && !invalid && <p role="status">Cargando registros…</p>}
-    {audits && <div className="table-wrap rep-scroll"><table className="rep-lines"><thead><tr><th/><th>Registro</th><th>Fecha y hora</th><th>Cadena</th><th>Sala</th><th>Responsable</th><th className="num" title="Productos">Prod.</th><th className="num" title="Críticos">Crít.</th><th className="num" title="Bajos">Bajos</th><th className="num" title="Suficientes">Sufic.</th><th className="num" title="Pendientes de gestión">Pend.</th></tr></thead>
-      <tbody>{!shown.length && <tr><td colSpan="11">No hay registros enviados para los filtros seleccionados.</td></tr>}
+    {audits && <div className="table-wrap rep-scroll"><table className="rep-lines rep-main"><thead><tr><th/><th>Registro</th><th>Fecha y hora</th><th>Departamento</th><th>Cadena</th><th>Sala</th><th>Responsable</th><th className="num" title="Productos">Prod.</th><th className="num" title="Críticos">Crít.</th><th className="num" title="Bajos">Bajos</th><th className="num" title="Suficientes">Sufic.</th><th className="num" title="Pendientes de gestión">Pend.</th></tr></thead>
+      <tbody>{!shown.length && <tr><td colSpan="12">No hay registros enviados para los filtros seleccionados.</td></tr>}
         {shown.map(a => { const all = a.snapshot.products, lines = visibleLines(a), isOpen = open.has(a.id), keys = lines.map(p => lineKey(a.id, p.id)); const count = fn => all.filter(fn).length;
           return <Fragment key={a.id}>
             <tr className="rep-audit-row" onClick={() => toggle(a.id)}><td>{isOpen ? '▾' : '▸'}</td><td><button className="text-button" aria-expanded={isOpen} aria-label={`Productos de ${a.snapshot.number}`} onClick={e => { e.stopPropagation(); toggle(a.id); }}>{a.snapshot.number}</button></td>
-              <td>{dayText(a.data.visitDate)} {a.submittedAt ? timeLaPaz(a.submittedAt) : ''}</td><td>{chainName(a)}</td><td>{storeName(a)}</td><td>{a.creatorName ?? '—'}</td><td className="num">{all.length}</td>
-              <td className="num">{count(p => p.inventory === 'CRITICO')}</td><td className="num">{count(p => p.inventory === 'BAJO')}</td><td className="num">{count(p => p.inventory === 'SUFICIENTE')}</td><td className="num">{count(p => stateOf(a, p.id) === 'PENDIENTE')}</td></tr>
-            {isOpen && <tr><td/><td colSpan="10">
+              <td data-label="Fecha y hora">{dayText(a.data.visitDate)} {a.submittedAt ? timeLaPaz(a.submittedAt) : ''}</td><td data-label="Departamento">{departmentName(a)}</td><td data-label="Cadena">{chainName(a)}</td><td data-label="Sala">{storeName(a)}</td><td data-label="Responsable">{a.creatorName ?? '—'}</td><td data-label="Productos" className="num">{all.length}</td>
+              <td data-label="Críticos" className="num">{count(p => p.inventory === 'CRITICO')}</td><td data-label="Bajos" className="num">{count(p => p.inventory === 'BAJO')}</td><td data-label="Suficientes" className="num">{count(p => p.inventory === 'SUFICIENTE')}</td><td data-label="Pendientes" className="num">{count(p => stateOf(a, p.id) === 'PENDIENTE')}</td></tr>
+            {isOpen && <tr><td/><td colSpan="11">
               {a.data.notes && <p>Observaciones: {a.data.notes}</p>}
               <table className="rep-lines"><thead><tr><th><input type="checkbox" aria-label={`Seleccionar todos los productos de ${a.snapshot.number}`} checked={keys.length > 0 && keys.every(k => sel.has(k))} onChange={e => toggleSel(keys, e.target.checked)}/></th><th>Producto</th><th className="num">Packs</th><th className="num">Jabas alm.</th><th className="num">Jabas total</th><th>Inventario</th><th>Gestión</th><th>Observación</th></tr></thead>
                 <tbody>{lines.map(p => { const k = lineKey(a.id, p.id), m = a.management?.[p.id], item = a.data.items.find(i => i.productId === p.id);

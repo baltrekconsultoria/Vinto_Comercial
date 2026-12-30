@@ -1,0 +1,6 @@
+.photo-field{display:flex;flex-direction:column;gap:8px;min-width:0}.photo-field p{margin:0;overflow-wrap:anywhere}
+.photo-hint{font-size:.85rem;color:#4d6557}
+.photo-pick{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:650;border:1px dashed #b4cbb7;border-radius:10px;padding:14px;cursor:pointer}
+.photo-pick input{width:100%;max-width:100%;min-height:44px;font:inherit;font-weight:500}
+.photo-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.photo-list{list-style:none;margin:0;padding:0}.photo-list li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-height:36px}
