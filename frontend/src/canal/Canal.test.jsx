@@ -107,11 +107,17 @@ test('el dashboard calcula con las auditorías enviadas y no muestra datos si no
     snapshot: { store: { id: 's1', name: 'HP - SALA PRADO', chainId: 'h', chain: 'HIPERMAXI', municipalityId: 'm', municipality: 'Cochabamba', provinceId: 'p', province: 'Cercado', departmentId: 'd', department: 'Cochabamba' }, products: [] } });
   server({ list: { items: [sent('x', 3)], nextCursor: null, total: 1 } }); const p = userEvent.setup();
   render(<Canal user={{ ...operator, role: 'SUPERVISOR' }} onExit={() => {}} onExpired={() => {}}/>);
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-23T15:00:00Z'));
   await p.click(await screen.findByRole('button', { name: 'Dashboard' }));
+  // Abre en la semana actual aunque las últimas auditorías sean anteriores.
+  await waitFor(() => expect(screen.getByTestId('etiqueta-periodo')).toHaveTextContent('Semana 52'));
+  expect(screen.getByTestId('tarjeta-auditorias')).toHaveTextContent('0');
+  await p.click(screen.getByRole('button', { name: 'Período anterior' }));
   // 3 frentes Vinto + 1 competidor = 4: 75,0 %
   await waitFor(() => expect(screen.getByTestId('tarjeta-participacion')).toHaveTextContent('75,0'));
   expect(screen.getByTestId('tarjeta-frentes')).toHaveTextContent('4'); expect(screen.getByTestId('tarjeta-auditorias')).toHaveTextContent('1');
   expect(screen.getByTestId('tabla-precios')).toHaveTextContent('10,00');
+  vi.useRealTimers();
 });
 
 test('explica por qué no hay salas ni productos disponibles', async () => {

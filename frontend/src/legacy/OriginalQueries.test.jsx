@@ -1,16 +1,20 @@
-import {render,screen,within} from '@testing-library/react';
+import {fireEvent,render,screen,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach,expect,test,vi} from 'vitest';
 import OriginalQueries from './OriginalQueries.jsx';
 const user={id:'supervisor',role:'SUPERVISOR'};
 const response=(status,value)=>({ok:status>=200&&status<300,status,json:async()=>value});
 const audit=(id,date,place,price)=>({id,createdBy:'u',creatorName:'Auditor',status:'ENVIADA',submittedAt:`${date}T12:00:00Z`,data:{visitDate:date,items:[{productId:'p',consumer:String(price)}]},snapshot:{establishment:{id:place,kind:'MERCADO',name:place,municipality:'Municipio',province:'Provincia',department:'Departamento'},products:[{id:'p',name:'Producto',manufacturer:'Fabricante',line:'Línea',code:null}]}});
-beforeEach(()=>vi.restoreAllMocks());
+beforeEach(()=>{vi.useRealTimers();vi.restoreAllMocks()});
 test('dashboard original consume todas las páginas, filtra y consulta detalles',async()=>{
  const a=audit('a','2026-12-12','Sala A',10),b=audit('b','2026-12-13','Sala B',20),old=audit('c','2026-12-11','Sala A',99);
  vi.spyOn(globalThis,'fetch').mockImplementation(async url=>{if(url.endsWith('/audits'))return response(200,{items:[a,b],nextCursor:'a'});if(url.endsWith('/audits?cursor=a'))return response(200,{items:[old],nextCursor:null});if(url.endsWith('/attachments'))return response(200,{items:[{id:'file-1',mime:'image/png'}]});throw Error(url)});
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-12-13T15:00:00Z'));
  render(<OriginalQueries user={user} onBack={()=>{}} onExpired={()=>{}}/>);const person=userEvent.setup();
  await screen.findByRole('heading',{name:'Dashboard'});
+ expect(screen.getByTestId('etiqueta-periodo')).toHaveTextContent('07/12/2026 – 13/12/2026');
+ expect(screen.queryByRole('button',{name:/Limpiar filtros/})).toBeNull();
+ expect(screen.queryByText('Período de ejecución')).toBeNull();
  expect(screen.getByText('Auditorías enviadas')).toBeInTheDocument();
  expect(screen.getAllByText('3',{selector:'.metric-value'})).toHaveLength(2);
  expect(screen.getByText('15,00')).toBeInTheDocument();
@@ -25,6 +29,24 @@ test('dashboard original consume todas las páginas, filtra y consulta detalles'
  await person.click(within(rows[1]).getByRole('link',{name:'Ver detalle'}));
  await screen.findByRole('heading',{name:'Productos observados'});
  expect(await screen.findByRole('link',{name:'Descargar fotografía 1'})).toHaveAttribute('href',expect.stringContaining('/attachments/file-1'));
+});
+test('dashboard de Mercado: abre en la semana actual, el período se conserva al consultar y se puede volver',async()=>{
+ vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-12-16T15:00:00Z'));
+ vi.spyOn(globalThis,'fetch').mockImplementation(async()=>response(200,{items:[audit('a','2026-12-12','Sala A',10)],nextCursor:null}));
+ render(<OriginalQueries user={user} onBack={()=>{}} onExpired={()=>{}}/>);const person=userEvent.setup();
+ await screen.findByRole('heading',{name:'Dashboard'});
+ const period=()=>screen.getByTestId('etiqueta-periodo');
+ expect(period()).toHaveTextContent('14/12/2026 – 20/12/2026');expect(screen.queryByText('10,00')).toBeNull();
+ const date=()=>screen.getByLabelText('Ir a una fecha');expect(date()).toHaveValue('2026-12-16');
+ fireEvent.change(date(),{target:{value:'2026-12-10'}});expect(date()).toHaveValue('2026-12-10');expect(period()).toHaveTextContent('07/12/2026 – 13/12/2026');
+ fireEvent.change(date(),{target:{value:'2026-12-18'}});
+ await person.click(screen.getByRole('button',{name:'Período anterior'}));
+ expect(period()).toHaveTextContent('07/12/2026 – 13/12/2026');expect(screen.getByText('10,00')).toBeInTheDocument();
+ await person.click(screen.getAllByRole('link',{name:/Ver auditorías/})[0]);
+ await screen.findByRole('heading',{name:'Consultar auditorías'});
+ expect(period()).toHaveTextContent('07/12/2026 – 13/12/2026');expect(screen.getAllByRole('row')).toHaveLength(2);
+ await person.click(screen.getByRole('button',{name:/Limpiar filtros/}));
+ expect(period()).toHaveTextContent('14/12/2026 – 20/12/2026');
 });
 test('dashboard no presenta resultados si falla una página',async()=>{
  vi.spyOn(globalThis,'fetch').mockImplementation(async url=>url.endsWith('/audits')?response(200,{items:[audit('a','2026-12-12','A',10)],nextCursor:'a'}):response(500,{}));

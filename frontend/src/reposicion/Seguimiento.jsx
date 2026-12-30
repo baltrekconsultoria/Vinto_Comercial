@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { reposicion as api } from '../api.js';
-import { ESTADOS_GESTION, GES_LABEL, INV_LABEL, dayText, fmt, timeLaPaz, weekLaPaz } from './domain.js';
+import { ESTADOS_GESTION, GES_LABEL, INV_LABEL, dayText, fmt, timeLaPaz } from './domain.js';
+import PeriodBar from '../PeriodBar.jsx';
+import { currentPeriod, rangeOf } from '../period.js';
 import { GesBadge, InvBadge } from './RepForm.jsx';
 import '../canal/canal.css';
 import './reposicion.css';
@@ -10,15 +12,16 @@ const lineKey = (a, p) => `${a}:${p}`;
 const plain = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export default function Seguimiento({ catalogs, onBack, onExpired }) {
-  const [filters, setFilters] = useState(() => ({ ...weekLaPaz(), department: '', chain: '', store: '', inv: '', ges: '', q: '' }));
+  const [{ vista, fecha }, setPeriod] = useState(currentPeriod);
+  const [filters, setFilters] = useState(() => ({ department: '', chain: '', store: '', inv: '', ges: '', q: '' }));
   const [audits, setAudits] = useState(null), [cursor, setCursor] = useState(null), [total, setTotal] = useState(0), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(new Set()), [sel, setSel] = useState(new Set()), [detail, setDetail] = useState(null), [history, setHistory] = useState({});
   const [bulkState, setBulkState] = useState('EN_GESTION'), [bulkNote, setBulkNote] = useState('');
   const request = useRef(0);
   const report = e => { if (e.status === 401) onExpired(); else setError(failure(e)); };
   const f = patch => setFilters(x => ({ ...x, ...patch }));
-  const invalid = filters.from && filters.to && filters.from > filters.to;
-  const query = () => ({ status: 'ENVIADA', order: 'desc', from: filters.from, to: filters.to, department: filters.department, chain: filters.chain, store: filters.store });
+  const { desde: from, hasta: to } = rangeOf(vista, fecha);
+  const query = () => ({ status: 'ENVIADA', order: 'desc', from, to, department: filters.department, chain: filters.chain, store: filters.store });
 
   async function load(more = false) {
     const current = ++request.current; setError('');
@@ -28,7 +31,7 @@ export default function Seguimiento({ catalogs, onBack, onExpired }) {
       setAudits(a => more ? [...(a ?? []), ...page.items] : page.items); setCursor(page.nextCursor ?? null); setTotal(page.total ?? page.items.length);
     } catch (e) { if (current === request.current) report(e); }
   }
-  useEffect(() => { if (invalid) return; setAudits(null); setSel(new Set()); load(); }, [filters.from, filters.to, filters.department, filters.chain, filters.store]);
+  useEffect(() => { setAudits(null); setSel(new Set()); load(); }, [from, to, filters.department, filters.chain, filters.store]);
 
   const stateOf = (a, productId) => a.management?.[productId]?.state ?? 'PENDIENTE';
   const visibleLines = a => (a.snapshot?.products ?? []).filter(p => (!filters.inv || p.inventory === filters.inv) && (!filters.ges || stateOf(a, p.id) === filters.ges)
@@ -65,10 +68,9 @@ export default function Seguimiento({ catalogs, onBack, onExpired }) {
   const toggleSel = (keys, on) => setSel(s => { const x = new Set(s); keys.forEach(k => on ? x.add(k) : x.delete(k)); return x; });
 
   return <section><button className="text-button" onClick={onBack}>← Volver a Reposición</button>
-    <div className="market-heading"><h2>Control y seguimiento</h2><p>Registros enviados del {dayText(filters.from)} al {dayText(filters.to)}. Solo supervisión y administración cambian la gestión.</p></div>
+    <div className="market-heading"><h2>Control y seguimiento</h2><p>Registros enviados del {dayText(from)} al {dayText(to)}. Solo supervisión y administración cambian la gestión.</p></div>
     <div className="rep-filters market-panel">
-      <div className="market-field"><label htmlFor="s-desde">Desde</label><input id="s-desde" type="date" value={filters.from} onChange={e => f({ from: e.target.value })}/></div>
-      <div className="market-field"><label htmlFor="s-hasta">Hasta</label><input id="s-hasta" type="date" value={filters.to} onChange={e => f({ to: e.target.value })}/></div>
+      <PeriodBar vista={vista} fecha={fecha} onChange={(v, d) => setPeriod({ vista: v, fecha: d })}/>
       <div className="market-field"><label htmlFor="s-dep">Departamento</label><select id="s-dep" value={filters.department} onChange={e => f({ department: e.target.value })}><option value="">Todos</option>{catalogs.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
       <div className="market-field"><label htmlFor="s-cad">Cadena</label><select id="s-cad" value={filters.chain} onChange={e => f({ chain: e.target.value, store: '' })}><option value="">Todas</option>{catalogs.chains.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
       <div className="market-field"><label htmlFor="s-sala">Sala</label><select id="s-sala" value={filters.store} onChange={e => f({ store: e.target.value })}><option value="">Todas</option>{stores.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
@@ -76,13 +78,12 @@ export default function Seguimiento({ catalogs, onBack, onExpired }) {
       <div className="market-field"><label htmlFor="s-ges">Gestión</label><select id="s-ges" value={filters.ges} onChange={e => f({ ges: e.target.value })}><option value="">Todos</option>{ESTADOS_GESTION.map(k => <option key={k} value={k}>{GES_LABEL[k]}</option>)}</select></div>
       <div className="market-field"><label htmlFor="s-q">Buscar</label><input id="s-q" placeholder="Producto o N.º" value={filters.q} onChange={e => f({ q: e.target.value })}/></div>
     </div>
-    {invalid && <p className="error" role="alert">La fecha «Desde» no puede ser posterior a «Hasta».</p>}
     {error && <p className="error" role="alert">{error}</p>}{notice && <p className="success" role="status">{notice}</p>}
     {sel.size > 0 && <div className="rep-bulk"><strong>{sel.size} seleccionado(s)</strong>
       <div className="market-field"><label htmlFor="b-est">Nuevo estado de gestión</label><select id="b-est" value={bulkState} onChange={e => setBulkState(e.target.value)}>{ESTADOS_GESTION.map(k => <option key={k} value={k}>{GES_LABEL[k]}</option>)}</select></div>
       <div className="market-field"><label htmlFor="b-nota">Observación (opcional)</label><input id="b-nota" maxLength="1000" value={bulkNote} onChange={e => setBulkNote(e.target.value)}/></div>
       <button className="primary" disabled={busy} onClick={applyBulk}>Aplicar a seleccionados</button><button className="secondary" disabled={busy} onClick={() => setSel(new Set())}>Cancelar</button></div>}
-    {!audits && !error && !invalid && <p role="status">Cargando registros…</p>}
+    {!audits && !error && <p role="status">Cargando registros…</p>}
     {audits && <div className="table-wrap rep-scroll"><table className="rep-lines rep-main"><thead><tr><th/><th>Registro</th><th>Fecha y hora</th><th>Departamento</th><th>Cadena</th><th>Sala</th><th>Responsable</th><th className="num" title="Productos">Prod.</th><th className="num" title="Críticos">Crít.</th><th className="num" title="Bajos">Bajos</th><th className="num" title="Suficientes">Sufic.</th><th className="num" title="Pendientes de gestión">Pend.</th></tr></thead>
       <tbody>{!shown.length && <tr><td colSpan="12">No hay registros enviados para los filtros seleccionados.</td></tr>}
         {shown.map(a => { const all = a.snapshot.products, lines = visibleLines(a), isOpen = open.has(a.id), keys = lines.map(p => lineKey(a.id, p.id)); const count = fn => all.filter(fn).length;

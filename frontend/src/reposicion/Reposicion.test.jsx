@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import Reposicion from './Reposicion.jsx';
-import { weekLaPaz } from './domain.js';
+import { currentRange } from '../period.js';
 
 const response = (status, value) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
 const catalogs = {
@@ -111,7 +111,7 @@ test('seguimiento: filtra por inventario, cambia la gestión de varios productos
   const state = server({ list: { items: [sentAudit({ management: { p1: { state: 'ATENDIDO', seq: 2, note: null } } })], nextCursor: null, total: 1 } }); const p = userEvent.setup();
   render(<Reposicion user={{ ...operator, role: 'SUPERVISOR' }} onExit={() => {}} onExpired={() => {}}/>);
   await p.click(await screen.findByRole('button', { name: 'Control y seguimiento' }));
-  fireEvent.change(await screen.findByLabelText('Desde'), { target: { value: '2026-12-14' } }); fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-14' } });
+  await p.click(await screen.findByRole('button', { name: 'Día' })); fireEvent.change(screen.getByLabelText('Ir a una fecha'), { target: { value: '2026-12-14' } });
   await p.click(await screen.findByRole('button', { name: 'Productos de REP-0001' }));
   await p.selectOptions(screen.getByLabelText('Inventario'), 'SIN_PARAMETROS');
   expect(screen.queryByText('10347 – PERLITA PLUS 4*12')).toBeNull(); expect(screen.getByText('PERLITA MEGA')).toBeInTheDocument();
@@ -170,12 +170,30 @@ test('seguimiento abre en la semana actual y muestra el departamento persistido,
   const state = server({ list: { items: [sentAudit(), old], nextCursor: null, total: 2 } }); const p = userEvent.setup();
   render(<Reposicion user={{ ...operator, role: 'SUPERVISOR' }} onExit={() => {}} onExpired={() => {}}/>);
   await p.click(await screen.findByRole('button', { name: 'Control y seguimiento' }));
-  const { from, to } = weekLaPaz();
-  expect(screen.getByLabelText('Desde')).toHaveValue(from); expect(screen.getByLabelText('Hasta')).toHaveValue(to);
+  const { desde: from, hasta: to } = currentRange();
+  expect(screen.getByRole('button', { name: 'Semana' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByTestId('etiqueta-periodo')).toHaveTextContent(`${from.split('-').reverse().join('/')} – ${to.split('-').reverse().join('/')}`);
+  expect(screen.queryByLabelText('Desde')).toBeNull();
   await screen.findByText('REP-0002');
   expect(state.calls.map(([, url]) => url)).toContain(`/api/v1/modules/reposicion/audits?status=ENVIADA&order=desc&from=${from}&to=${to}`);
   const headers = screen.getAllByRole('columnheader').map(h => h.textContent);
   expect(headers.indexOf('Departamento')).toBe(headers.indexOf('Cadena') - 1);
   expect(within(screen.getByText('REP-0001').closest('tr')).getByText('Cochabamba')).toBeInTheDocument();
   expect(within(screen.getByText('REP-0002').closest('tr')).getByText('Sin dato')).toBeInTheDocument();
+});
+
+test('seguimiento: las flechas y el mes cambian el rango que se consulta', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-30T15:00:00Z'));
+  try {
+    const state = server(); const p = userEvent.setup();
+    render(<Reposicion user={{ ...operator, role: 'SUPERVISOR' }} onExit={() => {}} onExpired={() => {}}/>);
+    await p.click(await screen.findByRole('button', { name: 'Control y seguimiento' }));
+    const asked = (from, to) => waitFor(() => expect(state.calls.map(([, url]) => url)).toContain(`/api/v1/modules/reposicion/audits?status=ENVIADA&order=desc&from=${from}&to=${to}`));
+    await asked('2026-12-28', '2027-01-03'); expect(screen.getByTestId('etiqueta-periodo')).toHaveTextContent('Semana 53');
+    await p.click(screen.getByRole('button', { name: 'Período anterior' })); await asked('2026-12-21', '2026-12-27');
+    await p.click(screen.getByRole('button', { name: 'Mes' })); await asked('2026-12-01', '2026-12-31');
+    await p.click(screen.getByRole('button', { name: 'Período siguiente' })); await asked('2027-01-01', '2027-01-31');
+    // Borrar la fecha del campo vuelve a hoy, sin dejar el período vacío.
+    await p.click(screen.getByRole('button', { name: 'Día' })); fireEvent.change(screen.getByLabelText('Ir a una fecha'), { target: { value: '' } }); await asked('2026-12-30', '2026-12-30');
+  } finally { vi.useRealTimers(); }
 });
