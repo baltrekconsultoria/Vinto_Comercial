@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import Reposicion from './Reposicion.jsx';
+import { weekLaPaz } from './domain.js';
 
 const response = (status, value) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
 const catalogs = {
@@ -134,19 +135,20 @@ async function fillRecord(p) {
   await p.type(screen.getByLabelText(/Packs góndola/), '8'); await p.type(screen.getByLabelText(/Jabas almacén/), '3');
 }
 
-test('confirmaciones: «Seguir editando» mantiene el borrador y «Ir a Mis auditorías» lleva a la lista de Reposición', async () => {
+test('confirmaciones: «Seguir editando» mantiene el borrador y «Ir a Mis reposiciones» lleva a la lista de Reposición', async () => {
   const state = server(); const p = userEvent.setup();
   await fillRecord(p);
   await p.click(screen.getByRole('button', { name: 'Guardar borrador' }));
   const first = await screen.findByRole('dialog', { name: 'Borrador guardado' });
-  expect(first).toHaveTextContent('Puedes continuarlo desde «Mis auditorías»');
+  expect(first).toHaveTextContent('Puedes continuarlo desde «Mis reposiciones»');
   await p.click(within(first).getByRole('button', { name: 'Seguir editando' }));
   expect(screen.getByLabelText(/Packs góndola/)).toHaveValue('8');
   await p.click(screen.getByRole('button', { name: 'Guardar borrador' }));
-  await p.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Ir a Mis auditorías' }));
+  await p.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Ir a Mis reposiciones' }));
   expect(state.calls.filter(([m]) => m === 'PUT')).toHaveLength(1);
   expect(await screen.findByRole('button', { name: 'Nueva reposición' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Mis auditorías' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Mis reposiciones' })).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/auditor/i);
 });
 
 test('un error al enviar no confirma ni pierde datos; repetir la pulsación envía una sola vez', async () => {
@@ -161,4 +163,19 @@ test('un error al enviar no confirma ni pierde datos; repetir la pulsación env�
   const send = screen.getByRole('button', { name: 'Enviar registro' }); fireEvent.click(send); fireEvent.click(send);
   await screen.findByRole('dialog', { name: 'Registro enviado' });
   expect(state.calls.filter(([, url]) => url.endsWith('/submit'))).toHaveLength(1);
+});
+
+test('seguimiento abre en la semana actual y muestra el departamento persistido, o «Sin dato»', async () => {
+  const old = sentAudit({ id: 'a2' }); old.snapshot = { ...old.snapshot, number: 'REP-0002', store: { name: 'Sala antigua', chain: 'HIPERMAXI' } };
+  const state = server({ list: { items: [sentAudit(), old], nextCursor: null, total: 2 } }); const p = userEvent.setup();
+  render(<Reposicion user={{ ...operator, role: 'SUPERVISOR' }} onExit={() => {}} onExpired={() => {}}/>);
+  await p.click(await screen.findByRole('button', { name: 'Control y seguimiento' }));
+  const { from, to } = weekLaPaz();
+  expect(screen.getByLabelText('Desde')).toHaveValue(from); expect(screen.getByLabelText('Hasta')).toHaveValue(to);
+  await screen.findByText('REP-0002');
+  expect(state.calls.map(([, url]) => url)).toContain(`/api/v1/modules/reposicion/audits?status=ENVIADA&order=desc&from=${from}&to=${to}`);
+  const headers = screen.getAllByRole('columnheader').map(h => h.textContent);
+  expect(headers.indexOf('Departamento')).toBe(headers.indexOf('Cadena') - 1);
+  expect(within(screen.getByText('REP-0001').closest('tr')).getByText('Cochabamba')).toBeInTheDocument();
+  expect(within(screen.getByText('REP-0002').closest('tr')).getByText('Sin dato')).toBeInTheDocument();
 });

@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import {createTestDb} from '../test-support/db.js';
+import {migratedDb} from '../test-support/fixtures.js';
 import { createAudit,getAudit,updateAudit,submitAudit,listAudits } from '../src/market-audits.js';
 
 test('borradores, permisos, validación, idempotencia e inmutabilidad',async t=>{
- const db=await createTestDb();t.after(()=>db.close());
- for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql'])await db.exec(await readFile(new URL(`../migrations/${f}`,import.meta.url),'utf8'));
+ const db=await migratedDb();t.after(()=>db.close());
  const ids=Array.from({length:9},()=>randomUUID());const [owner,supervisor,d,p,m,e,manufacturer,line,product]=ids;
  for(const [id,role] of [[owner,'OPERADOR'],[supervisor,'SUPERVISOR']])await db.query('INSERT INTO users(id,login,name,password_hash,role) VALUES ($1,$2,$3,$4,$5)',[id,id,'prueba','x',role]);
  await db.query('INSERT INTO geo_departments(id,name) VALUES ($1,$2)',[d,'D']);
@@ -37,7 +35,7 @@ test('borradores, permisos, validación, idempotencia e inmutabilidad',async t=>
 
 test('rutas HTTP exigen sesión, módulo, origen y propiedad', async t => {
  const { createApp }=await import('../src/app.js'); const { postgresStore }=await import('../src/store.js');
- const db=await createTestDb();for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql'])await db.exec(await readFile(new URL(`../migrations/${f}`,import.meta.url),'utf8'));
+ const db=await migratedDb();
  const id=randomUUID(),other=randomUUID();for(const uid of [id,other]) await db.query('INSERT INTO users(id,login,name,password_hash,role) VALUES ($1,$2,$3,$4,$5)',[uid,uid,'T','x','OPERADOR']);
  const store=postgresStore(db);const token=await store.createSession(id),token2=await store.createSession(other);
  const origin='http://localhost:4200';const app=await createApp({store,db,origin,secureCookies:false});await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve));t.after(async()=>{await new Promise(resolve=>app.close(resolve));await db.close()});
@@ -53,7 +51,7 @@ test('rutas HTTP exigen sesión, módulo, origen y propiedad', async t => {
 });
 
 test('paginación no pierde registros y no acepta cursores ajenos',async t=>{
- const db=await createTestDb();t.after(()=>db.close());for(const f of ['001_auth.sql','002_mercado_catalogs.sql','003_mercado_audits.sql'])await db.exec(await readFile(new URL(`../migrations/${f}`,import.meta.url),'utf8'));
+ const db=await migratedDb();t.after(()=>db.close());
  const owner=randomUUID(),other=randomUUID();for(const uid of [owner,other])await db.query('INSERT INTO users(id,login,name,password_hash,role) VALUES ($1,$2,$3,$4,$5)',[uid,uid,'T','x','OPERADOR']);
  const a={id:owner,role:'OPERADOR'},b={id:other,role:'OPERADOR'};
  for(let i=0;i<101;i++)await createAudit(db,a,{});const foreign=await createAudit(db,b,{});

@@ -8,6 +8,14 @@ export const parseQuantity = v => { const t = String(v ?? '').trim().replace(','
 export const parsePrice = v => { const t = String(v ?? '').trim().replace(',', '.'); return t === '' ? '' : price.test(t) ? t : null; };
 export const fmt = (value, digits = 2) => value == null || value === '' ? '—' : Number(value).toLocaleString('es-BO', { maximumFractionDigits: digits });
 export const todayLaPaz = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+/** Semana calendario en curso en Bolivia, de lunes a domingo, como fechas AAAA-MM-DD. */
+export function weekLaPaz(d = new Date()) {
+  // La fecha boliviana se opera como UTC: así los días no dependen de la zona del dispositivo.
+  const today = new Date(`${todayLaPaz(d)}T00:00:00Z`);
+  const day = offset => new Date(today.getTime() + offset * 86400000).toISOString().slice(0, 10);
+  const sinceMonday = (today.getUTCDay() + 6) % 7;
+  return { from: day(-sinceMonday), to: day(6 - sinceMonday) };
+}
 export const dayText = ymd => { const [y, m, d] = String(ymd ?? '').split('-'); return y ? `${d}/${m}/${y}` : '—'; };
 export const timeLaPaz = iso => new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 export const emptyRow = () => ({ id: crypto.randomUUID(), productId: '', packs: '', crates: '', price: '' });

@@ -71,3 +71,7 @@ Requiere la migración `007_user_admin.sql` (después de 001–006). El primer a
 Rutas (solo rol ADMIN): `GET`/`POST /api/v1/admin/users`, `PATCH /api/v1/admin/users/{id}` (con `If-Match`; nombre, rol, estado y módulos) y `POST /api/v1/admin/users/{id}/password`. Cualquier persona cambia su contraseña con `POST /api/v1/auth/password`. Las asignaciones de módulo van en la propia cuenta, en lugar de la ruta `/admin/module-grants` propuesta en COM-03.
 
 Restablecer una contraseña cierra las sesiones de esa cuenta; cambiar la propia cierra las demás. Un administrador no puede desactivarse ni quitarse el rol. Los cambios quedan en `user_change_events`, sin contraseñas ni hashes. No hay recuperación por correo ni cambio obligatorio en el primer ingreso.
+
+## COM-09 — Reintento de fotografías y anulación
+
+`POST …/audits/{id}/attachments` admite `Idempotency-Key` (16–100 caracteres): repetir la misma clave y archivo devuelve el adjunto existente. `POST …/audits/{id}/annul` (solo administración, `If-Match`, `{reason}`) anula un registro enviado sin borrarlo. Migraciones 011 y 012; detalle en `docs/COM-09-CAMBIOS-REUNION-2026-12-30.md`.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { PhotoField, usePhotos } from "../photos.jsx";
 import { market } from "../api.js";
 
 import { format, parseISO } from "date-fns";
@@ -8,7 +9,6 @@ import {
   CalendarIcon,
   ChevronDown,
   FileText,
-  Paperclip,
   Plus,
   Trash2,
   X,
@@ -227,12 +227,13 @@ export function AuditForm({ onExit, record, catalogs, user, onSaved, onExpired }
   const nextId = useRef(products.length + 1);
   const [openId, setOpenId] = useState<number | null>(products.length === 1 ? 1 : null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [files, setFiles] = useState<any[]>([]);
   const [version, setVersion] = useState(record?.version ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<any>(null);
-  useEffect(() => { if(draftId) market.attachments(draftId).then((r:any)=>setFiles(r.items)).catch(()=>setError("No se pudieron cargar las fotografías.")); }, [draftId]);
+  // Candado común a guardar, enviar y adjuntar: evita borradores o fotografías duplicados.
+  const inFlight = useRef(false);
+  const photos = usePhotos(market, draftId, () => setError("No se pudieron cargar las fotografías.")), files = photos.files;
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -258,7 +259,9 @@ export function AuditForm({ onExit, record, catalogs, user, onSaved, onExpired }
     return {visitDate:format(date,"yyyy-MM-dd"),departmentId:department,provinceId:province,municipalityId:municipality,establishmentId:place,notes,items:products.filter(hasData).map(item=>({productId:item.productId??"",wholesale:item.precio_mayorista_bs.replace(",","."),retail:item.precio_minorista_bs.replace(",","."),consumer:item.precio_consumidor_bs.replace(",",".")}))};
   }
   async function persist() { const data=payload(); const response = draftId ? await market.update(draftId,version,data) : await market.create(data);setDraftId(response.audit.id);setVersion(response.audit.version);return response.audit; }
-  async function saveDraft() { setBusy(true);setError("");try {await persist();pending.current=null;onSaved();setNotice({kind:"borrador"});} catch (e: any) {if(e?.status===401)onExpired?.();else setError(failureText(e,"No se pudo guardar. Revisa los datos e inténtalo nuevamente."));} finally {setBusy(false);} }
+  async function saveDraft() { if(inFlight.current)return;inFlight.current=true;setBusy(true);setError("");try {await persist();pending.current=null;onSaved();setNotice({kind:"borrador"});} catch (e: any) {if(e?.status===401)onExpired?.();else setError(failureText(e,"No se pudo guardar. Revisa los datos e inténtalo nuevamente."));} finally {inFlight.current=false;setBusy(false);} }
+  // Borrador que necesita una fotografía elegida antes del primer guardado.
+  async function ensureDraft() { setError("");const saved=await persist();pending.current=null;onSaved();return saved; }
   async function submit() {
     const data=payload();const problems=[];
     if(!department||!province||!municipality||!place)problems.push("Completa la ubicación y el establecimiento.");
@@ -266,8 +269,9 @@ export function AuditForm({ onExit, record, catalogs, user, onSaved, onExpired }
     if(data.items.some((i:any)=>!i.productId))problems.push("Selecciona el producto en cada fila con precio, o elimina la fila.");
     if(products.some((p:any)=>[p.precio_mayorista_bs,p.precio_minorista_bs,p.precio_consumidor_bs].some((v:string)=>v && parsePrice(v)===null)))problems.push("Los precios informados deben ser mayores a cero.");
     if(problems.length){setNotice({kind:"faltantes",list:problems});return;}
-    if(!window.confirm("Al enviar no podrás modificar esta auditoría. ¿Deseas continuar?"))return;
-    setBusy(true);setError("");try {const serialized=JSON.stringify(data);let request=pending.current;if(!request||request.serialized!==serialized){const saved=await persist();request={id:saved.id,version:saved.version,key:crypto.randomUUID().replaceAll("-",""),serialized};pending.current=request;}await market.submit(request.id,request.version,request.key);pending.current=null;onSaved();setNotice({kind:"enviada"});} catch (e: any) {if(e?.status===401)onExpired?.();else setError(failureText(e,"No se pudo enviar. Si ya fue enviada, vuelve a la lista para verificar su estado."));} finally {setBusy(false);}
+    if(inFlight.current)return;
+    if(!window.confirm(`${photos.waiting?"Hay una fotografía sin adjuntar y no se enviará. ":""}Al enviar no podrás modificar esta auditoría. ¿Deseas continuar?`))return;
+    inFlight.current=true;setBusy(true);setError("");try {const serialized=JSON.stringify(data);let request=pending.current;if(!request||request.serialized!==serialized){const saved=await persist();request={id:saved.id,version:saved.version,key:crypto.randomUUID().replaceAll("-",""),serialized};pending.current=request;}await market.submit(request.id,request.version,request.key);pending.current=null;onSaved();setNotice({kind:"enviada"});} catch (e: any) {if(e?.status===401)onExpired?.();else setError(failureText(e,"No se pudo enviar. Si ya fue enviada, vuelve a la lista para verificar su estado."));} finally {inFlight.current=false;setBusy(false);}
   }
   const goToMine = () => onExit();
   function updateProduct(id: number, patch: Partial<ProductEntry>) {
@@ -577,15 +581,7 @@ export function AuditForm({ onExit, record, catalogs, user, onSaved, onExpired }
         <div className="form-stack">
           <div className="form-field">
             <span className="field-label">Fotografías o archivos</span>
-            <label className="upload-box">
-              <Paperclip size={20} /><strong>Adjuntar fotografías</strong><span>PNG o JPEG, hasta 3 MB. Guarda el borrador antes de adjuntar.</span>
-              <input type="file" accept="image/png,image/jpeg" disabled={!draftId || busy} onChange={async (event) => {
-                const file=event.target.files?.[0];event.target.value="";if(!file||!draftId)return;
-                setBusy(true);setError("");try {const result=await market.upload(draftId,version,file);setVersion(result.version);setFiles(list=>[...list,result.attachment]);pending.current=null;}catch{setError("No se pudo adjuntar la fotografía.")}finally{setBusy(false)}
-              }}/>
-            </label>
-            {files.length > 0 && <ul className="file-list">{files.map((file,index)=><li key={file.id}><a href={`/api/v1/modules/mercado/audits/${draftId}/attachments/${file.id}`}>Fotografía {index+1}</a><button type="button" disabled={busy} onClick={async()=>{setBusy(true);try{const r=await market.removeAttachment(draftId,version,file.id);setVersion(r.version);setFiles(list=>list.filter(f=>f.id!==file.id));pending.current=null}catch{setError("No se pudo quitar la fotografía.")}finally{setBusy(false)}}}>Quitar</button></li>)}</ul>}
-
+            <PhotoField api={market} photos={photos} record={draftId ? { id: draftId, version } : null} ensureDraft={ensureDraft} onVersion={(next: number) => { setVersion(next); pending.current = null; }} lock={inFlight} busy={busy} setBusy={setBusy} onExpired={onExpired} linkLabel={(n: number) => `Fotografía ${n}`}/>
           </div>
           <Field id="observaciones" label="Observaciones (opcional)">
             <Textarea
