@@ -1,4 +1,6 @@
 import { useState } from "react";
+import PeriodBar from "../PeriodBar.jsx";
+import { currentPeriod, currentRange, periodOf, rangeOf } from "../period.js";
 import { format, parseISO, startOfMonth, subDays } from "date-fns";
 import { es } from "date-fns/locale";
 import { CalendarIcon, ChevronDown, SlidersHorizontal, X } from "lucide-react";
@@ -251,11 +253,18 @@ export function AuditFiltersBar({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<AuditFilters>(filters);
   const labels = activeLabels(filters, auditors);
-  const anyActive = Object.keys(filters).length > 0;
+  const week = currentRange();
+  // La semana actual es el estado inicial: solo cuenta como filtro activo lo que se aparta de ella.
+  const anyActive = filters.desde !== week.desde || filters.hasta !== week.hasta || Object.keys(filters).some((key) => key !== "desde" && key !== "hasta");
+  // Se muestra el día elegido (o el de hoy) mientras caiga dentro del período; si no, su primer día.
+  const [picked, setPicked] = useState("");
+  const period = periodOf(filters);
+  const inRange = (day: string) => !!filters.desde && !!filters.hasta && day >= filters.desde && day <= filters.hasta;
+  const shownDate = [picked, currentPeriod().fecha].find(inRange) ?? period.fecha;
   return (
     <section className="filters-panel" aria-label="Filtros generales">
       <div className="filters-grid">
-        <PeriodField filters={filters} onChange={onChange} />
+        <PeriodBar vista={period.vista} fecha={shownDate} onChange={(vista: string, fecha: string) => { setPicked(fecha); onChange({ ...filters, ...rangeOf(vista, fecha) }); }} />
         <div className="filters-extra">
           <ExtraFields prefix="f" filters={filters} auditors={auditors} onChange={onChange} />
         </div>
@@ -282,7 +291,7 @@ export function AuditFiltersBar({
           type="button"
           variant="ghost"
           className="filters-clear"
-          onClick={() => onChange({})}
+          onClick={() => onChange(currentRange())}
         >
           <X size={14} />
           Limpiar filtros

@@ -77,3 +77,9 @@ No verificado: teléfonos reales (Android/Chrome e iPhone/Safari), cámara real,
 - [ ] Seguimiento: semana actual, cambio de fechas, columna Departamento, escritorio y celular.
 - [ ] «Mis reposiciones» en los tres perfiles.
 - [ ] Anular un registro ficticio en cada módulo como administrador; comprobar que operador y supervisor no ven el botón, que sale de tableros y que aparece con el filtro «Anulado».
+
+## Ajuste posterior: filtro de fecha común (30/12/2026)
+
+Tras la prueba del usuario, los tableros de Mercado y Canal Moderno y Control y seguimiento de Reposición usan el mismo filtro (Día / Semana / Mes, flechas y fecha) y **abren en la semana actual** según la hora de Bolivia. Sustituye a «Desde/Hasta» y a los atajos («Últimos 7 días», etc.) en esas pantallas: ya no se puede pedir un rango libre ni ver todo el histórico a la vez. Las listas «Mis auditorías» y «Mis reposiciones» no cambian (decisión del usuario). El tablero de Canal Moderno antes abría en la semana de la última auditoría.
+
+Sin migraciones ni dependencias nuevas.

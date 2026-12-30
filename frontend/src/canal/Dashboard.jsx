@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Info, RotateCcw } from 'lucide-react';
+import { Info, RotateCcw } from 'lucide-react';
+import PeriodBar from '../PeriodBar.jsx';
+import { currentPeriod } from '../period.js';
 import { canal } from '../api.js';
 import { adaptAudit, buildCatalogs, loadSentAudits } from './adapt.js';
 import { indexarCatalogos, limpiarDependientes, municipiosDe, provinciasDe, salasDe } from './domain/catalogos';
-import { aISO, agruparPorSemana, desplazarPeriodo, diaCorto, diaMes, esFechaISO, etiquetaPeriodo, fechasDelPeriodo, formatearFecha } from './domain/fechas';
+import { agruparPorSemana, diaCorto, diaMes, fechasDelPeriodo, formatearFecha } from './domain/fechas';
 import { calcularResumen, consolidarObservaciones, construirMatriz, filtrarAuditoriasEnviadas } from './domain/frentes';
 import { consolidarPrecios, ultimosPreciosPorSala } from './domain/precios';
 import { formatearBs, formatearEntero, formatearPorcentaje, formatearPromedio } from './domain/formato';
 import './canal.css';
 
-const VISTAS = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']];
 // «Presentación» del original requiere un atributo que Comercial aún no tiene en el catálogo de productos.
 const AGRUPACIONES = [['producto', 'Producto'], ['fabricante', 'Fabricante'], ['linea', 'Línea']];
 const TITULOS = { producto: 'Producto', fabricante: 'Fabricante', linea: 'Línea' };
@@ -35,9 +36,7 @@ export default function Dashboard({ onBack, onExpired }) {
 }
 
 function Content({ catalogs, audits }) {
-  const last = useMemo(() => audits.reduce((max, a) => a.estado === 'enviada' && a.fecha > max ? a.fecha : max, '') || aISO(new Date()), [audits]);
-  const [vista, setVista] = useState('semana'), [fechaElegida, setFecha] = useState(''), [agrupacion, setAgrupacion] = useState('producto'), [place, setPlace] = useState(empty), [auditorId, setAuditor] = useState('');
-  const fecha = esFechaISO(fechaElegida) ? fechaElegida : last;
+  const [{ vista, fecha }, setPeriod] = useState(currentPeriod), [agrupacion, setAgrupacion] = useState('producto'), [place, setPlace] = useState(empty), [auditorId, setAuditor] = useState('');
   const change = patch => setPlace(p => limpiarDependientes({ ...p, ...patch }, catalogs));
   const fechas = useMemo(() => fechasDelPeriodo(vista, fecha), [vista, fecha]);
   const { resumen, filas, precios, indice } = useMemo(() => {
@@ -48,14 +47,9 @@ function Content({ catalogs, audits }) {
   const filtered = !!auditorId || Object.values(place).some(Boolean);
   return <div className="canal-stack">
     <div className="market-panel">
-      <div className="canal-toolbar">
-        <Segmented label="Período" value={vista} options={VISTAS} onChange={v => { setVista(v); setFecha(fecha); }}/>
-        <button type="button" aria-label="Período anterior" onClick={() => setFecha(desplazarPeriodo(vista, fecha, -1))}><ChevronLeft size={16}/></button>
-        <button type="button" aria-label="Período siguiente" onClick={() => setFecha(desplazarPeriodo(vista, fecha, 1))}><ChevronRight size={16}/></button>
-        <input type="date" aria-label="Ir a una fecha" value={fecha} onChange={e => setFecha(e.target.value)}/>
-        <strong data-testid="etiqueta-periodo">{etiquetaPeriodo(vista, fecha)}</strong>
+      <PeriodBar vista={vista} fecha={fecha} onChange={(v, f) => setPeriod({ vista: v, fecha: f })}>
         {filtered && <button type="button" className="text-button" onClick={() => { setPlace(empty); setAuditor(''); }}><RotateCcw size={14}/> Limpiar filtros</button>}
-      </div>
+      </PeriodBar>
       <div className="market-grid">
         <Pick label="Departamento" value={place.departamentoId} onChange={v => change({ departamentoId: v })} options={catalogs.departamentos} all="Todos"/>
         <Pick label="Provincia" value={place.provinciaId} onChange={v => change({ provinciaId: v })} options={provinciasDe(catalogs, place.departamentoId)} all="Todas"/>

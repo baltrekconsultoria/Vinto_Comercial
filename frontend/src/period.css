@@ -1,0 +1,10 @@
+/* Mismo aspecto en las tres pantallas, también dentro de las vistas heredadas de Mercado. */
+.period-bar.canal-toolbar{grid-column:1/-1}
+.period-bar .canal-segmented button{border:0;border-right:1px solid #e0e8e1;border-radius:0;min-height:36px}
+.period-bar .canal-segmented button:last-child{border-right:0}
+.period-bar .canal-segmented button.selected{background:#1f5240;color:#fff}
+.period-bar button.period-arrow{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid #cfd9d1;border-radius:8px;background:#fff;color:#244d3c;cursor:pointer}
+.period-bar input[type=date]{width:auto;min-height:36px;padding:6px 8px;border:1px solid #cfd9d1;border-radius:8px;background:#fff}
+/* En Mercado el resto de filtros sigue repartido a todo el ancho, debajo del período. */
+.lovable-view .filters-grid>.filters-extra{grid-column:1/-1}
+@media(max-width:520px){.period-bar>strong{flex-basis:100%}}
