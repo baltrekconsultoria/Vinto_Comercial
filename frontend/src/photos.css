@@ -1,6 +1,11 @@
 .photo-field{display:flex;flex-direction:column;gap:8px;min-width:0}.photo-field p{margin:0;overflow-wrap:anywhere}
 .photo-hint{font-size:.85rem;color:#4d6557}
-.photo-pick{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:650;border:1px dashed #b4cbb7;border-radius:10px;padding:14px;cursor:pointer}
-.photo-pick input{width:100%;max-width:100%;min-height:44px;font:inherit;font-weight:500}
+.photo-choices{display:flex;gap:10px;flex-wrap:wrap}
+.photo-field .photo-pick{position:relative;flex:1 1 140px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;min-height:48px;margin:0;padding:10px 14px;font-size:14px;font-weight:650;color:#1f5140;border:1px dashed #6f9a7c;border-radius:10px;cursor:pointer}
+/* El selector real cubre todo el botón: se toca y se enfoca con teclado como cualquier campo. */
+.photo-field .photo-pick input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;opacity:0;cursor:pointer}
+.photo-field .photo-pick:focus-within{outline:2px solid #1f5140;outline-offset:2px}
+.photo-field .photo-pick:has(input:disabled){opacity:.55;cursor:default}
+@media (hover:hover) and (pointer:fine){.photo-field .photo-camera{display:none}}
 .photo-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 .photo-list{list-style:none;margin:0;padding:0}.photo-list li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-height:36px}

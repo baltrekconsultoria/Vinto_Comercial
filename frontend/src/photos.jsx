@@ -1,10 +1,33 @@
 import { useEffect, useState } from 'react';
+import { Camera, ImageUp } from 'lucide-react';
 import './photos.css';
 
 export const MAX_PHOTO_BYTES = 3145728;
 export const MAX_PHOTOS = 5;
 const mimeOf = file => file.type || (/\.jpe?g$/i.test(file.name) ? 'image/jpeg' : /\.png$/i.test(file.name) ? 'image/png' : '');
 const megas = bytes => (bytes / 1048576).toLocaleString('es-BO', { maximumFractionDigits: 1 });
+
+/**
+ * Las fotos de cámara suelen pesar más que el límite: se copian a JPEG más pequeño antes de subirlas.
+ * Las que ya caben no se tocan. Devuelve null si el navegador no puede leer la imagen.
+ */
+export async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image(); image.src = url; await image.decode(); // respeta la orientación de la cámara
+    for (const [side, quality] of [[2560, 0.85], [2048, 0.8], [1600, 0.75]]) {
+      const scale = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.naturalWidth * scale); canvas.height = Math.round(image.naturalHeight * scale);
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); // JPEG no tiene transparencia
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (blob && blob.size <= MAX_PHOTO_BYTES) return new File([blob], `${file.name.replace(/\.\w+$/, '')}.jpg`, { type: 'image/jpeg' });
+    }
+    return null;
+  } catch { return null; } finally { URL.revokeObjectURL(url); }
+}
 
 /** Fotografías del registro y, si la hay, la que quedó sin adjuntar. */
 export function usePhotos(api, recordId, onLoadError) {
@@ -24,7 +47,7 @@ export function usePhotos(api, recordId, onLoadError) {
  */
 export function PhotoField({ api, photos, record, ensureDraft, onVersion, lock, busy, setBusy, onExpired, linkLabel = n => `Descargar fotografía ${n}` }) {
   const { files, setFiles, waiting, setWaiting } = photos;
-  const [notice, setNotice] = useState(''), [problem, setProblem] = useState('');
+  const [notice, setNotice] = useState(''), [problem, setProblem] = useState(''), [preparing, setPreparing] = useState(false);
 
   async function attach(item) {
     if (lock.current) return;
@@ -47,15 +70,22 @@ export function PhotoField({ api, photos, record, ensureDraft, onVersion, lock, 
       else failed('No se pudo confirmar la subida. Pulsa «Reintentar»: la fotografía no se duplicará.');
     } finally { lock.current = false; setBusy(false); }
   }
-  function choose(event) {
-    const file = event.target.files?.[0]; event.target.value = '';
+  async function choose(event) {
+    let file = event.target.files?.[0]; event.target.value = '';
     if (!file || lock.current) return;
     setNotice(''); setWaiting(null);
     const type = mimeOf(file), reject = message => setProblem(`No se adjuntó «${file.name}». ${message}`);
     if (!['image/png', 'image/jpeg'].includes(type)) return reject('Usa una imagen PNG o JPEG.');
-    if (file.size > MAX_PHOTO_BYTES) return reject(`Pesa ${megas(file.size)} MB y el máximo es 3 MB. Elige una copia más liviana o toma la foto con menor resolución.`);
     if (files.length >= MAX_PHOTOS) return reject(`Este registro ya tiene ${MAX_PHOTOS} fotografías.`);
-    attach({ file, type, key: crypto.randomUUID().replaceAll('-', '') });
+    let send = type;
+    if (file.size > MAX_PHOTO_BYTES) {
+      lock.current = true; setBusy(true); setPreparing(true);
+      const small = await shrinkPhoto(file);
+      lock.current = false; setBusy(false); setPreparing(false);
+      if (!small) return reject(`Pesa ${megas(file.size)} MB, el máximo es 3 MB y no se pudo reducir. Elige una copia más liviana o toma la foto con menor resolución.`);
+      file = small; send = small.type;
+    }
+    attach({ file, type: send, key: crypto.randomUUID().replaceAll('-', '') });
   }
   async function remove(id) {
     if (lock.current) return;
@@ -70,9 +100,14 @@ export function PhotoField({ api, photos, record, ensureDraft, onVersion, lock, 
   }
 
   return <div className="photo-field">
-    <p>Fotografías opcionales · PNG o JPEG · hasta 3 MB cada una y {MAX_PHOTOS} por registro (se eliminan los metadatos, incluida la ubicación).</p>
+    <p>Fotografías opcionales · PNG o JPEG · hasta {MAX_PHOTOS} por registro. Las de más de 3 MB se reducen antes de subir y se eliminan los metadatos, incluida la ubicación.</p>
     {!record && <p className="photo-hint">Al elegir una fotografía se guarda primero el borrador con los datos de la pantalla y luego se adjunta. No se envía nada.</p>}
-    <label className="photo-pick">Agregar fotografía<input type="file" accept="image/png,image/jpeg" disabled={busy} onChange={choose}/></label>
+    <div className="photo-choices" role="group" aria-label="Agregar fotografía">
+      {/* `capture` abre la cámara en el celular; en computadora no hay cámara que abrir y se oculta por CSS. */}
+      <label className="photo-pick photo-camera"><Camera aria-hidden="true" size={20}/>Tomar foto<input type="file" accept="image/*" capture="environment" disabled={busy} onChange={choose}/></label>
+      <label className="photo-pick"><ImageUp aria-hidden="true" size={20}/>Elegir archivo<input type="file" accept="image/png,image/jpeg" disabled={busy} onChange={choose}/></label>
+    </div>
+    {preparing && <p role="status">Preparando la fotografía…</p>}
     {waiting?.working && <p role="status">Adjuntando «{waiting.file.name}»…</p>}
     {waiting && !waiting.working && <div className="error" role="alert">No se adjuntó «{waiting.file.name}». {waiting.message}
       <span className="photo-actions"><button type="button" className="secondary" disabled={busy} onClick={() => attach(waiting)}>Reintentar</button><button type="button" className="text-button" disabled={busy} onClick={() => setWaiting(null)}>Descartar</button></span></div>}
