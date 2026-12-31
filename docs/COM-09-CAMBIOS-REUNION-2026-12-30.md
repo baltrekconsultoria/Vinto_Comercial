@@ -83,3 +83,11 @@ No verificado: teléfonos reales (Android/Chrome e iPhone/Safari), cámara real,
 Tras la prueba del usuario, los tableros de Mercado y Canal Moderno y Control y seguimiento de Reposición usan el mismo filtro (Día / Semana / Mes, flechas y fecha) y **abren en la semana actual** según la hora de Bolivia. Sustituye a «Desde/Hasta» y a los atajos («Últimos 7 días», etc.) en esas pantallas: ya no se puede pedir un rango libre ni ver todo el histórico a la vez. Las listas «Mis auditorías» y «Mis reposiciones» no cambian (decisión del usuario). El tablero de Canal Moderno antes abría en la semana de la última auditoría.
 
 Sin migraciones ni dependencias nuevas.
+
+## Ajuste posterior: cámara o archivo en las fotografías (31/12/2026)
+
+En los tres formularios hay dos botones: **Tomar foto** (abre la cámara del celular o tableta) y **Elegir archivo** (galería o archivos). En computadora solo se muestra «Elegir archivo».
+
+Las fotos de más de 3 MB, que antes se rechazaban, ahora se reducen en el navegador a JPEG (lado mayor de hasta 2560 px) antes de subir; las demás se suben sin cambios. El límite del servidor y de la base sigue en 3 MB. No se admiten videos.
+
+Sin migraciones ni dependencias nuevas. Falta probar la apertura de la cámara en un Android y un iPhone reales.
